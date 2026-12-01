@@ -117,3 +117,7 @@ env -u GITHUB_TOKEN -u GH_TOKEN gh auth setup-git --hostname github.com   # HTTP
 
 Prefix later `gh` and `git` calls with `env -u GITHUB_TOKEN -u GH_TOKEN` for the rest of that shell's
 life, or start a fresh one: a login shell sets neither variable.
+
+If a shell config needs to provide the variable for tools that read it, derive it from the
+keyring rather than storing a PAT (`GITHUB_TOKEN="$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token)"`).
+A stale `GITHUB_TOKEN` in a secrets file sourced by `.zshrc`/`.bashrc` is the usual culprit.
