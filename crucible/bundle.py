@@ -292,22 +292,27 @@ def harness_problem(meta: dict) -> str | None:
     return problem(task, (meta.get("harness") or {}).get("id"))
 
 
+def add_run(pub: Publisher, run_dir: Path, include_status: bool = True) -> None:
+    """Publish one local run into an existing staging bundle."""
+    meta = runrecord.read(run_dir)
+    if not meta.get("run_uuid"):
+        pub.errors.append(f"{run_dir}: no run_uuid (run `crucible migrate`)")
+        return
+    problem = harness_problem(meta)
+    if problem:
+        pub.skipped.append(f"{meta.get('run_path') or run_dir.name}: {problem}")
+        return
+    output = checks.final_answer(run_dir) or None
+    meta = {**meta, "metrics": {**(meta.get("metrics") or {}), **derived_metrics(run_dir, meta)}}
+    pub.add(published_run(meta, output), output, runrecord.scores(run_dir),
+            runrecord.statuses(run_dir) if include_status else [])
+
+
 def publish(runs_dir: Path, to: Path, outputs: Path, dry_run: bool = False) -> Publisher:
     runrecord.require_migrated(runs_dir)
     pub = Publisher(to, outputs, dry_run)
     for run_dir in runrecord.run_dirs(runs_dir):
-        meta = runrecord.read(run_dir)
-        if not meta.get("run_uuid"):
-            pub.errors.append(f"{run_dir}: no run_uuid (run `crucible migrate`)")
-            continue
-        problem = harness_problem(meta)
-        if problem:
-            # Not comparable, so never published (matching `crucible export`); the run stays in runs/
-            pub.skipped.append(f"{meta.get('run_path') or run_dir.name}: {problem}")
-            continue
-        output = checks.final_answer(run_dir) or None
-        meta = {**meta, "metrics": {**(meta.get("metrics") or {}), **derived_metrics(run_dir, meta)}}
-        pub.add(published_run(meta, output), output, runrecord.scores(run_dir), runrecord.statuses(run_dir))
+        add_run(pub, run_dir)
     pub.add_catalogs()
     pub.add_corrections()
     return pub

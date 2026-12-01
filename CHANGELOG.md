@@ -12,6 +12,11 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.14.0 (2026-11-30)
+
+### Added
+- `crucible submit` packages selected runs in a ZIP for the dashboard's GitHub submission form.
+
 ## 3.13.0 (2026-11-24)
 
 ### Changed
