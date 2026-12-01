@@ -68,16 +68,27 @@ OpenRouter `~` or `:free`, no maker) and that `corrections.json` doesn't fix.
 
 ## Corrections
 
-Runs are never edited, so a model field recorded badly stays that way in its run record.
-`corrections.json` in the bundle is the list of how to read them, and **the published bundle owns it**:
-one it's live, entries are added in the dashboard, where the results are edited. `corrections.yaml`
-(the Crucible repo's root) is only what seeds a bundle that has none.
+Runs are never edited, so a model field recorded badly stays that way in its run record. How to read it
+is **one timestamped file per correction** in the bundle:
 
-So `crucible publish` never rewrites the file. It appends the entries `corrections.yaml` has and the
-bundle lacks, identified by a model's `base` and a publisher mapping's `from`, and leaves every entry
-already there exactly as published — including entries only the bundle has. `crucible publish
---check` warns about entries this checkout has that the bundle lacks, so a gap is visible without
-publishing. `--import-from` doesn't touch the file at all.
+```
+<to>/corrections/2026-12-01T061000Z-lfm3-omni-2b-q8_0.json
+{"record": "correction", "format_version": 1, "at": "2026-12-01T06:10:00Z", "by": "duskfall",
+ "note": "why this upload exists",
+ "models": [{"base": "lfm3-omni-2b@q8_0", "to_base": "liquid/lfm3-omni-2b", "maker": "liquid",
+             "reason": "LM Studio key with the quant tag; artifact LiquidAI/LFM3-Omni-2B-GGUF"}],
+ "publishers": [{"from": "LiquidAI", "to": "liquid"}]}
+```
+
+One file per upload means machines never write the same bytes, so nothing needs merging or locking, and
+a bad fragment can be fixed by uploading a newer one instead of rewriting history.
+
+`corrections.json` is **generated at build time** from those fragments (`crucible corrections
+aggregate`, or the dashboard's build step): fragments are folded oldest-first, so for the same
+`model.base` — or the same recorded publisher spelling — **the most recent fragment wins**, and
+everything else accumulates. Nothing is deleted; an older fragment still documents how a value was
+recorded. `crucible corrections check` validates every fragment first, and `crucible corrections add`
+writes one with the timestamp in both the name and the record.
 
 ```json
 {"record": "corrections", "format_version": 3,
@@ -86,12 +97,13 @@ publishing. `--import-from` doesn't touch the file at all.
  "publishers": [{"from": "Qwen", "to": "qwen"}]}
 ```
 
-The page applies it once, as it reads the runs: a run whose `model.base` equals an entry's `base` is
-read as `to_base` (in `variant_key` too); the entry's `maker` and `publisher` fill only fields the
-run left empty; a `publishers` entry maps a recorded spelling. The page also fills an empty `format`
-from a quant name only one format uses (`Q4_K_M`, `IQ3_XS`: gguf; `4bit`: mlx). It keeps what was
-recorded and shows it in the run detail. Add an entry only when the answer is known; never guess a
-maker, and never merge two models nothing recorded says are the same.
+The page applies that file once, as it reads the runs: a run whose `model.base` equals an entry's `base`
+is read as `to_base` (in `variant_key` too); the entry's `maker` and `publisher` fill only fields the
+run left empty; a `publishers` entry maps a recorded spelling. A site that resolves identity from a
+registry (docs/registry in the dashboard) also folds the same fragments into `registry/models.json`
+aliases, which is what it reads. It keeps what was recorded and shows it in the run detail. Add an
+entry only when the answer is known; never guess a maker, and never merge two models nothing recorded
+says are the same.
 
 ## The catalog
 

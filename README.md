@@ -296,11 +296,11 @@ crucible migrate --bundle <file> --to <folder>   # convert another machine's for
 crucible coverage [--suite v4] [--json]  # which suite tasks each model has finished, and the command for the rest
 ```
 
-A model recorded under a bad name (no maker, a packager prefix, a quant tag in it) is fixed in the
-bundle's `corrections.json`, never in the published run. That file belongs to the published bundle
-(the dashboard adds entries there), so `crucible publish` only *appends* the entries
-`corrections.yaml` has and the bundle lacks; it never rewrites what is already published, and
-`crucible publish --check` reports any entry this checkout has that the bundle is missing.
+A model recorded under a bad name (no maker, a packager prefix, a quant tag in it) is fixed by
+uploading a correction: one timestamped file in the bundle's `corrections/`, written with
+`crucible corrections add --to <bundle> --base ... --to-base ... --maker ... --reason ...`. Uploads
+never touch each other; `corrections.json` is generated from them at build time with the newest
+fragment winning per `model.base`, and `crucible corrections check` validates them.
 
 A bundle made elsewhere — a removable drive's `crucible-results`, or one from another machine —
 is added with `crucible publish --import-from <dir> --to <folder>`, which follows the same rules:

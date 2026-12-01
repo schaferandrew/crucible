@@ -19,6 +19,15 @@ here ([docs/versioning.md](docs/versioning.md)).
 - `crucible submit --list-batches` shows recent local batches and their task coverage so the submission skill can find the right one.
 - `crucible submit` also accepts individual run folders or a dedicated results directory.
 
+## 3.16.0 (2026-12-01)
+
+### Added
+- `crucible corrections add` writes one timestamped correction fragment (`<bundle>/corrections/<at>-<base>.json`)
+  instead of editing a shared list, so several machines can upload corrections without ever writing the same
+  bytes. `crucible corrections check` validates every fragment, and `crucible corrections aggregate` folds them
+  into `corrections.json` with the newest fragment winning per `model.base` (or recorded publisher spelling).
+  Nothing is deleted: an older fragment still documents how a value was recorded.
+
 ## 3.15.0 (2026-11-30)
 
 ### Changed

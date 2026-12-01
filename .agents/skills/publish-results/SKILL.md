@@ -69,9 +69,12 @@ BUNDLE="$PREVIEW/bundle"
    - `Skipped … already published under another month folder` — should be empty; say so if not.
    - `Not imported (invalid)` — a real error: stop and show it.
 
-   `corrections.json` is not imported: it belongs to the destination bundle, which the dashboard
-   owns and edits. A publish appends anything this checkout's `corrections.yaml` has and the bundle
-   lacks; `--check` reports such a gap, which is the only thing to act on here.
+   Corrections are **not** imported and not edited in place. A bad `model.base` is fixed by uploading
+   one timestamped fragment with `crucible corrections add --to "$BUNDLE" --base ... --to-base ...
+   --maker ... --reason ...`; uploads never touch each other, and `corrections.json` is generated from
+   them at build time, newest fragment winning per `model.base`. Validate with
+   `crucible corrections check --bundle "$BUNDLE"`. Never guess a maker: if the answer isn't in the
+   run's own `artifact` or `publisher`, ask.
 
 3. Confirm, without diffing thousands of files by hand:
 
