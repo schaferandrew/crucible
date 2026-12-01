@@ -19,6 +19,19 @@ here ([docs/versioning.md](docs/versioning.md)).
 - `crucible submit --list-batches` shows recent local batches and their task coverage so the submission skill can find the right one.
 - `crucible submit` also accepts individual run folders or a dedicated results directory.
 
+## 3.16.0 (unreleased)
+
+### Added
+- The registry (registry/*.yaml) and `crucible site-data` land on `main`: model identity is data, and the
+  dashboard's static JSON is generated from the bundle by Crucible instead of a long-lived branch.
+- `crucible publish` writes `bundle/registry/*.json` and `bundle/manifest.json`.
+
+### Changed
+- `corrections.json` is generated from the registry and can only grow: entries the bundle already has are
+  kept (reported on publish) unless `--prune-corrections` asks for the removal, so a machine on an older
+  checkout can never delete a newer one's corrections.
+- `corrections.yaml` is deleted; the registry is the single source of identity.
+
 ## 3.15.0 (2026-11-30)
 
 ### Changed
