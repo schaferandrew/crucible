@@ -417,3 +417,28 @@ def test_an_ip_like_host_alias_is_a_registry_problem():
         assert IP_LIKE.search(bad), bad
     for ok in ["Duskfall", "Mac-168", "m5-pro-48gb", "rtx-5070-ti-16gb", "qwen3.5-9b", "v2.1.4"]:
         assert not IP_LIKE.search(ok), ok
+
+
+def test_publish_keeps_corrections_a_stale_checkout_lacks(tmp_path):
+    """A machine on an older registry may add corrections, never delete a newer machine's."""
+    site = tmp_path / "site"
+    site.mkdir(parents=True)
+    newer = {"record": "corrections", "format_version": 3,
+             "models": [{"base": "added-by-a-newer-machine", "to_base": "m/model", "maker": "m", "reason": "x"}],
+             "publishers": []}
+    (site / "corrections.json").write_text(json.dumps(newer))
+    pub = bundle.Publisher(site, site / "outputs")
+    pub.add_corrections(REG)
+    written = json.loads((site / "corrections.json").read_text())
+    bases = [m["base"] for m in written["models"]]
+    assert "added-by-a-newer-machine" in bases                     # the newer entry survives
+    assert pub.kept_corrections and "added-by-a-newer-machine" in pub.kept_corrections[0]
+    assert basis_ok(bases)
+    # Asking for the removal is possible, but has to be explicit
+    pub2 = bundle.Publisher(site, site / "outputs", prune_corrections=True)
+    pub2.add_corrections(REG)
+    assert "added-by-a-newer-machine" not in [m["base"] for m in json.loads((site / "corrections.json").read_text())["models"]]
+
+
+def basis_ok(bases):
+    return all(isinstance(b, str) and b for b in bases) and len(bases) == len(set(bases))
