@@ -16,6 +16,7 @@ here ([docs/versioning.md](docs/versioning.md)).
 
 - `crucible submit` includes the workspace files and normalized tool calls needed to reproduce
   deterministic scores. The dashboard can replay evidence without publishing it in the results bundle.
+- Keep Vitest's temporary files in the grading copy so the trusted dependency install can stay read-only.
 
 ## 3.18.1 (2026-12-01)
 

@@ -320,13 +320,12 @@ def _link_node_modules(modules: Path, copy: Path) -> None:
     """Point the grading copy at the cached install. A workspaces install links its own packages
     (node_modules/@scope/pkg -> ../../packages/pkg); those links are recreated in the copy so they
     resolve to the copy's sources, the model's artifacts, never to the cache's bare manifests."""
-    links = [p for p in modules.glob("*") if p.is_symlink()] + [p for p in modules.glob("@*/*") if p.is_symlink()]
-    if not links:
-        (copy / "node_modules").symlink_to(modules, target_is_directory=True)
-    else:
-        (copy / "node_modules").mkdir()
-        for entry in modules.iterdir():
-            target = copy / "node_modules" / entry.name
+    def link_install(install: Path, destination: Path) -> None:
+        # Vite writes temporary files under node_modules. Keep the directory
+        # local and writable even when the trusted install is read-only.
+        destination.mkdir()
+        for entry in install.iterdir():
+            target = destination / entry.name
             if entry.is_symlink():
                 target.symlink_to(os.readlink(entry))
             elif entry.name.startswith("@") and any(p.is_symlink() for p in entry.iterdir()):
@@ -335,11 +334,13 @@ def _link_node_modules(modules: Path, copy: Path) -> None:
                     (target / pkg.name).symlink_to(os.readlink(pkg) if pkg.is_symlink() else pkg)
             else:
                 target.symlink_to(entry, target_is_directory=entry.is_dir())
-    # A workspace whose dependencies didn't hoist has its own node_modules in the install
+
+    link_install(modules, copy / "node_modules")
+    # A workspace whose dependencies didn't hoist has its own node_modules in the install.
     for nested in modules.parent.glob("*/*/node_modules"):
         rel = nested.relative_to(modules.parent)
         if (copy / rel.parent).is_dir() and not (copy / rel).exists():
-            (copy / rel).symlink_to(nested, target_is_directory=True)
+            link_install(nested, copy / rel)
 
 
 def _test_root(cfg: dict, name: str) -> str:
