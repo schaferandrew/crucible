@@ -25,6 +25,10 @@ outside the checkout.
 4. For runs created before batch IDs, use `crucible submit --from-directory DIR` when the known
    dedicated output directory contains exactly the intended results. Use repeated `--run PATH`
    for an explicit selection from mixed results. Each resumed invocation has a separate batch.
+5. Check eligibility before packaging a mixed batch. The dashboard reproduces scores from the
+   final answer using its pinned Crucible release. Runs that require workspace files, hidden tests,
+   or session evidence cannot be verified from the current ZIP. Use repeated `--run PATH` to keep
+   those runs out of the upload. The bot opens a PR only if every included run verifies.
 
 ## Package and hand off
 
@@ -32,7 +36,7 @@ Run `crucible submit --batch BATCH_ID --output crucible-results-BATCH_ID.zip` wi
 Choose a fresh output path if that file already exists. Report the actual archived run count and ZIP
 path. Give the contributor the [GitHub submission form](https://github.com/schaferandrew/crucible-dashboard/issues/new?template=submit-results.yml).
 The issue and attachment are public. Have the contributor review the records and outputs, attach the
-ZIP, and share the issue link. Ask for explicit authorization before publishing anything on their behalf.
+ZIP in the **Results ZIP** field, and share the issue link. Ask for explicit authorization before publishing anything on their behalf.
 
 ## Follow the issue
 
@@ -46,6 +50,8 @@ the issue, that run, and the linked PR. Follow a queued or running job through i
 concise progress if it takes time.
 
 Stop when the bot links a PR, reports that the batch was already submitted, or rejects the ZIP.
-Return the PR link and review status, or the exact rejection and the next actionable step. If the
+Return the PR link and review status, or the exact rejection and the next actionable step.
+On `verification-failed`, explain the listed failures. The uploader can edit the issue with a
+corrected ZIP. On `verification-retryable`, report the workflow error and retry status. If the
 Action fails without a bot reply, inspect the failed step and give the user its run link and the
 specific blocker. The maintained review PR is the end of the submission flow.

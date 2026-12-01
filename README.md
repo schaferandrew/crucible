@@ -272,7 +272,7 @@ task runs together and attach the ZIP to the public results form:
 
 ```sh
 crucible submit --list-batches  # find a batch by model, task count, and time
-crucible submit --batch BATCH_ID
+crucible submit --batch BATCH_ID --output crucible-results.zip
 ```
 
 If the original command used `--output DIR`, pass `--runs DIR` to find the batch. The packager reports
@@ -280,6 +280,14 @@ how many scheduled task runs it found, including when a run was interrupted. Eac
 its own batch ID, including when starting again with `--skip-done`. For older results stored in one
 dedicated output directory, use `crucible submit --from-directory DIR`. The `submit-results` skill
 can find the batch, build its ZIP, and follow the GitHub issue to its review PR.
+
+Attach exactly one ZIP in the **Results ZIP** field on the [public GitHub submission form](https://github.com/schaferandrew/crucible-dashboard/issues/new?template=submit-results.yml).
+Review the outputs first. GitHub Actions reproduces every score using the dashboard's pinned Crucible
+release. This works for rubrics that can be scored from the final answer. The current ZIP format
+does not carry workspace files, hidden-test inputs, or session evidence. For a mixed batch, use
+`crucible submit --run PATH` once per eligible run in the same command. If any run fails verification,
+the bot explains why on the issue and opens no PR. Scores appear on the dashboard after a maintainer
+merges the review PR and the dashboard deploys. See the [dashboard submission guide](https://github.com/schaferandrew/crucible-dashboard/blob/main/docs/community-submissions.md).
 
 ### Publishing results
 
