@@ -103,3 +103,17 @@ diff: `ls "static/data/runs/<run_uuid>.json"` for a run you imported — or use 
 When asked to publish, commit the bundle changes on the feature branch and open a dashboard PR
 against `main`. The Deploy workflow starts after merge. Verify the results at
 `https://www.schaferandrew.com/crucible-dashboard/` once it succeeds.
+
+## If `gh` can't authenticate
+
+`gh pr create` failing with `HTTP 401: Bad credentials` usually means a stale legacy PAT is exported
+as `GITHUB_TOKEN` (or `GH_TOKEN`), which overrides the keyring. Don't add it to a `.env`: unset it and
+use the device flow, which stores the token in the keyring.
+
+```bash
+env -u GITHUB_TOKEN -u GH_TOKEN gh auth login --hostname github.com --git-protocol ssh --web
+env -u GITHUB_TOKEN -u GH_TOKEN gh auth setup-git --hostname github.com   # HTTPS remotes too, not just SSH
+```
+
+Prefix later `gh` and `git` calls with `env -u GITHUB_TOKEN -u GH_TOKEN` for the rest of that shell's
+life, or start a fresh one: a login shell sets neither variable.
