@@ -44,8 +44,10 @@ BUNDLE="$PREVIEW/bundle"
    ```
 
    Report warnings, they aren't failures: runs published before records were hashed can't be
-   verified, and a `model.base` with no maker needs an entry in Crucible's `corrections.yaml`
-   (never an edit to a run).
+   verified, and a `model.base` with no maker needs an entry in the bundle's `corrections.json`
+   (never an edit to a run). A `corrections.yaml has N entries corrections.json lacks` warning means
+   this checkout knows corrections the site doesn't: a publish appends them, and the reverse (entries
+   only the bundle has) is normal and is not reported.
 
    A wall of `._*` "not valid JSON" errors is copy junk, not corruption: `find "$USB" -name '._*' -delete`,
    then check again. A zero-byte record is a copy that was cut short — delete it and fix that bundle
@@ -67,8 +69,9 @@ BUNDLE="$PREVIEW/bundle"
    - `Skipped … already published under another month folder` — should be empty; say so if not.
    - `Not imported (invalid)` — a real error: stop and show it.
 
-   `corrections.json` is not imported. It's published from Crucible's `corrections.yaml`, so update
-   that and publish from this machine if it's stale.
+   `corrections.json` is not imported: it belongs to the destination bundle, which the dashboard
+   owns and edits. A publish appends anything this checkout's `corrections.yaml` has and the bundle
+   lacks; `--check` reports such a gap, which is the only thing to act on here.
 
 3. Confirm, without diffing thousands of files by hand:
 

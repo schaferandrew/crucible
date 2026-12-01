@@ -12,6 +12,19 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.15.0 (2026-11-30)
+
+### Changed
+- `corrections.json` belongs to the published bundle. The dashboard owns that file once results are
+  live, and adds entries where the results are edited, so `crucible publish` no longer rewrites it
+  from `corrections.yaml`: it appends the entries the bundle lacks and leaves everything already
+  there exactly as published, including entries only the bundle has. Before this, publishing from a
+  checkout whose `corrections.yaml` was behind deleted corrections added on the dashboard side, which
+  silently un-normalized the runs they covered.
+- `crucible publish --check` warns about entries this checkout's `corrections.yaml` has that the
+  bundle lacks, so a gap is visible without publishing. Entries the bundle has and the checkout
+  doesn't are normal and not reported. `--import-from` still leaves the file untouched.
+
 ## 3.14.0 (2026-11-30)
 
 ### Added
