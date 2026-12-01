@@ -12,6 +12,16 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.10.3 (2026-12-01)
+
+### Fixed
+- The registry resolves Liquid AI's LFM3 Omni 2B (`lfm3-omni-2b@q8_0`) and Prism ML's Ternary Bonsai
+  2.5 27B (`ternary-bonsai-2.5-27b`). 90 published runs recorded those bases, which no model listed, so
+  they resolved to `unknown/...` with maker `Unknown` and never grouped into usable setups. Both
+  entries carry `legacy_to_base`, so the generated `corrections.json` keeps covering them for the old
+  page. Ternary Bonsai 2.5 stays separate from `prism-ml/bonsai-27b`: nothing recorded says they are
+  the same model.
+
 ## 3.10.2 (2026-11-19)
 
 - Use the corrected machine’s hardware when a run has a machine override. Eight Flint runs
