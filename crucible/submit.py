@@ -38,7 +38,7 @@ def package(run_dirs: list[Path], output: Path) -> int:
             started = meta.get("started_at")
             if not isinstance(uuid, str) or not UUID.fullmatch(uuid) or not isinstance(started, str) or not MONTH.fullmatch(started[:7]):
                 raise ValueError(f"{path} needs a format-3 run with a valid UUID and start month")
-            if uuid in publisher.runs:
+            if uuid in publisher.entries:
                 raise ValueError(f"run {uuid} appears in more than one selected folder")
             for score in runrecord.scores(path):
                 if (not isinstance(score, dict) or score.get("run_uuid") != uuid or score.get("method") not in {"checks", "hidden_tests"}

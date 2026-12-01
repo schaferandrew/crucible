@@ -13,7 +13,7 @@ _data/crucible/
   scores/2026-10/<run_uuid>.r<n>.<method>.json   one per run × rubric version × method
   status/<run_uuid>.json                         status records, only appended to
   registry/<name>.json                           makers, models, packagers, machines, overrides (the repo's registry/*.yaml)
-  corrections.json                               the registry's aliases in the shape the live page reads (generated)
+  corrections.json                               the compatibility correction list used by the legacy page
   manifest.json                                  generated index of every run (see The manifest)
 crucible-data/outputs/<run_uuid>.txt             full model output, outside _data
 ```
@@ -34,8 +34,8 @@ crucible publish [--to <site>/_data/crucible] [--outputs DIR] [--runs runs] [--d
    records.
 4. Writes a catalog for every suite that has none, and rewrites the latest suite's catalog when it
    changed (task names, summaries, provisional tasks). A past suite's catalog never changes.
-5. Refuses to go on if the repo's registry has problems; otherwise writes `registry/<name>.json` and
-   `corrections.json` (generated from the registry) when they changed (below).
+5. Validates the registry. For bundles without a reviewed registry, it exports `registry/<name>.json`.
+   For bundles without correction fragments, it appends missing compatibility corrections.
 6. Validates every file before writing it, and prints what it added.
 
 Publishing twice writes nothing (the manifest below enforces it: a run already published with a different
@@ -209,10 +209,9 @@ change that stays inside format 3; `origin.source` ends in `registry`).
 
 ### Corrections (generated)
 
-The live page still reads `corrections.json`, so publish writes it from the registry: every model
-alias is an entry (`to_base` is the model id, or the alias's `legacy_to_base` spelling; `maker` is the
-model's; `publisher` is the alias's packager), and every packager spelling is a `publishers` entry.
-There's no `corrections.yaml` any more; add an alias to `registry/models.yaml` instead.
+The legacy page reads `corrections.json`. Dashboard bundles with a `corrections/` folder generate
+it from correction fragments. For older bundles without fragments, publish appends missing entries
+from `corrections.yaml` while preserving the existing entries.
 
 ```json
 {"record": "corrections", "format_version": 3,

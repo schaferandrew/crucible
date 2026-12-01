@@ -37,7 +37,8 @@ SCHEMA_PATH = SCHEMAS / "results.schema.json"   # format 2 (`crucible export --f
 REGISTRY_KINDS = tuple(f"registry-{name}" for name in registry.NAMES)
 RECORD_SCHEMAS = {kind: SCHEMAS / f"{kind}.schema.json"
                   for kind in ("catalog", "run", "run.v4", "score", "status", "corrections") + REGISTRY_KINDS}
-# The legacy page reads this, generated from the registry (registry/models.yaml and packagers.yaml)
+# The legacy page reads this compatibility file.
+CORRECTIONS_SOURCE = Path(__file__).resolve().parents[1] / "corrections.yaml"
 CORRECTIONS_FILE = "corrections.json"
 # Counts additive, optional fields across the bundle (docs/versioning.md#bundle-format). 1: model.origin on runs;
 # 2: corrections.json and model.reasoning.resolved_source; 3: registry/*.json
@@ -203,6 +204,7 @@ def catalog(suite_name: str, suites_dir: Path | None = None) -> dict:
     suite = suites.load(suite_name, suites_dir)
     all_names = suites.names(suites_dir)
     pinned = suites.pins(suite)
+    tie = suite.get("tiebreak")
     first_pinned = {}
     for name in all_names:
         for task_id in suites.pins(suites.load(name, suites_dir)):
@@ -235,7 +237,8 @@ def catalog(suite_name: str, suites_dir: Path | None = None) -> dict:
                   "status": "current" if newest else "past",
                   "changelog_url": f"{CHANGELOG_URL}#suite-{suite_name.replace('.', '')}"},
         "crucible_version": provenance.crucible_version(),
-        "scoring_policy": suite.get("scoring_policy") or {},
+        "scoring_policy": {**(suite.get("scoring_policy") or {}),
+                           **({"tiebreak_task": tie["id"]} if tie else {})},
         "modes": [{"id": m, "label": MODE_LABELS[m], "blurb": MODE_BLURBS[m], "order": i + 1} for i, m in enumerate(MODES)],
         "areas": [{"id": a, "label": label, "mode": m, "order": i + 1}
                   for m in MODES for i, (a, label) in enumerate(AREAS[m].items())],
@@ -315,6 +318,7 @@ class Publisher:
         # Off by default, so a machine on an older checkout can add corrections but never delete newer ones.
         self.prune_corrections = prune_corrections
         self.kept_corrections: list[str] = []
+        self.added_corrections: list[str] = []
         self.counts = {"runs": 0, "scores": 0, "status": 0, "catalogs": 0, "corrections": 0, "registry": 0, "outputs": 0, "invalid": 0}
         self.errors: list[str] = []
         self.skipped: list[str] = []
@@ -391,18 +395,24 @@ class Publisher:
                     self.counts["catalogs"] += 1
 
     def add_corrections(self, reg: registry.Registry | None = None) -> None:
-        """Generated from the registry, but never shrinking what is already published.
-
-        With one dashboard bundle written by several machines, the registry is authoritative for identity
-        yet an older checkout must not be able to delete corrections a newer one published. So an entry the
-        bundle already has is kept (and reported) unless `prune_corrections` asks for the removal.
-        """
-        path, data = self.to / CORRECTIONS_FILE, corrections(reg)
+        """Append compatibility corrections for bundles that do not aggregate their own fragments."""
+        if (self.to / "corrections").is_dir():
+            return
+        path = self.to / CORRECTIONS_FILE
         have = runrecord.read_json(path)
-        if have is not None and not self.prune_corrections:
+        if path.exists() and have is None:
+            self.errors.append(f"{CORRECTIONS_FILE}: not valid JSON; left as it is")
+            self.counts["invalid"] += 1
+            return
+        data = corrections(reg)
+        added = []
+        if reg is None:
+            data, added = merge_corrections(have, data)
+        elif have is not None and not self.prune_corrections:
             data, self.kept_corrections = keep_published(have, data)
         if have != data and self._write("corrections", path, data):
             self.counts["corrections"] += 1
+            self.added_corrections.extend(added)
 
     def add_registry(self, reg: registry.Registry | None = None) -> None:
         """The registry (registry/*.yaml) as registry/<name>.json, rewritten whole when it changed."""
@@ -428,7 +438,11 @@ def corrections(reg: registry.Registry | None = None) -> dict:
     """The legacy corrections record, generated from the registry: every model alias is a correction
     (to its id, or its `legacy_to_base` spelling), every packager spelling a publisher fix
     (docs/bundle-format.md#corrections)."""
-    reg = reg or registry.load()
+    if reg is None:
+        import yaml
+        data = yaml.safe_load(CORRECTIONS_SOURCE.read_text(encoding="utf-8")) or {}
+        return {"record": "corrections", "format_version": runrecord.FORMAT_VERSION,
+                "models": data.get("models") or [], "publishers": data.get("publishers") or []}
     models, publishers = [], []
     for model in reg.models.values():
         for alias in model.get("aliases") or []:
@@ -474,17 +488,11 @@ def corrections_gap_warnings(to: Path) -> list[str]:
     dashboard owns the published file and adds its own corrections there.
     """
     have = runrecord.read_json(to / CORRECTIONS_FILE) or {}
+    if (to / "corrections").is_dir():
+        return []
     _, added = merge_corrections(have, corrections())
     return [f"corrections.yaml has {len(added)} entries {CORRECTIONS_FILE} lacks (a publish appends them): "
             + ", ".join(added[:8])] if added else []
-
-
-def corrections(source: Path | None = None) -> dict:
-    """The corrections record: corrections.yaml as published (docs/bundle-format.md#corrections)."""
-    import yaml
-    data = yaml.safe_load((source or CORRECTIONS_SOURCE).read_text(encoding="utf-8")) or {}
-    return {"record": "corrections", "format_version": runrecord.FORMAT_VERSION,
-            "models": data.get("models") or [], "publishers": data.get("publishers") or []}
 
 
 def harness_problem(meta: dict) -> str | None:
@@ -536,8 +544,9 @@ def publish(runs_dir: Path, to: Path, outputs: Path, dry_run: bool = False, subm
     if found:
         pub.errors += [f"registry: {p}" for p in found]
     else:
-        pub.add_registry(reg)
-        pub.add_corrections(reg)
+        if not (to / "registry" / "models.base.json").is_file():
+            pub.add_registry(reg)
+        pub.add_corrections(reg if prune_corrections else None)
     pub.write_manifest()
     return pub
 
@@ -794,6 +803,8 @@ def unverifiable_warnings(to: Path) -> list[str]:
 def check_registry(to: Path) -> registry.Registry | None:
     """The registry a folder is checked against: the repo's (what the next publish sends), else the
     folder's own registry/ copy, else None."""
+    if (to / "registry" / "models.base.json").is_file():
+        return registry.load(to)
     if registry.REGISTRY_DIR.joinpath("makers.yaml").exists():
         return registry.load()
     try:
@@ -815,10 +826,11 @@ def base_warnings(to: Path, reg: registry.Registry | None = None) -> list[str]:
     reg = reg or check_registry(to)
     if reg is None:
         return []
+    fixed = {m["base"] for m in (runrecord.read_json(to / CORRECTIONS_FILE) or {}).get("models", [])}
     seen: dict[str, int] = {}
     for run in published_runs(to):
         base = (run.get("model") or {}).get("base")
-        if base and reg.model_for_base(base) is None:
+        if base and base not in fixed and reg.model_for_base(base) is None:
             seen[base] = seen.get(base, 0) + 1
     return [f"model.base {b!r} ({n} runs) isn't a registry model" + (f" ({', '.join(unnormalized(b))})" if unnormalized(b) else "")
             + "; add the model, or an alias with a reason, to registry/models.yaml" for b, n in sorted(seen.items())]
@@ -1029,6 +1041,8 @@ def import_from(source: Path, to: Path, outputs: Path | None = None, dry_run: bo
         imp.add_records(kind, pattern)
     imp.add_status()
     imp.add_outputs()
+    if not dry_run and (to / manifest.FILE).is_file():
+        write_manifest(to, known_entries(to))
     return imp
 
 
@@ -1091,6 +1105,8 @@ def main() -> None:
     if pub.skipped:
         print(f"Skipped {len(pub.skipped)} runs through a harness their mode doesn't use (kept in {args.runs}/):\n  "
               + "\n  ".join(pub.skipped[:30]))
+    if pub.added_corrections:
+        print(f"Appended {len(pub.added_corrections)} corrections the bundle didn't have (existing entries kept).")
     if pub.kept_corrections:
         print(f"Kept {len(pub.kept_corrections)} corrections.json entries this checkout's registry doesn't have "
               "(pass --prune-corrections to drop them):\n  " + "\n  ".join(pub.kept_corrections[:10]))
