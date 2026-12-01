@@ -12,6 +12,13 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.18.0 (2026-12-01)
+
+### Added
+- `crucible site-data` builds the dashboard's static JSON, using the bundle's reviewed registry when available.
+- `crucible publish` generates a manifest for published runs. Format 4 run records are available as an opt-in.
+- `crucible registry suggest` reports possible registry additions for a published bundle.
+
 ## 3.17.0 (2026-12-01)
 
 ### Added
