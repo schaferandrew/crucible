@@ -12,7 +12,8 @@ def _fragment(folder: Path, at: str, models=(), publishers=(), name=None):
     (folder / (name or f"{at.replace(':', '').replace('-', '')}-x.json")).write_text(json.dumps(data))
 
 
-def test_add_writes_a_timestamped_fragment_and_refuses_to_guess(tmp_path, capsys):
+def test_add_writes_a_timestamped_fragment_and_orders_same_second_repeats(tmp_path, monkeypatch):
+    monkeypatch.setattr(corrections, "stamp", lambda: "2026-12-01T06:00:00Z")
     class Args:
         to, base, to_base, maker, reason = str(tmp_path), "lfm3-omni-2b@q8_0", "liquid/lfm3-omni-2b", "liquid", "artifact LiquidAI/LFM3-Omni-2B-GGUF"
         publisher = by = note = from_spelling = publisher_to = None
@@ -22,8 +23,13 @@ def test_add_writes_a_timestamped_fragment_and_refuses_to_guess(tmp_path, capsys
     assert data["at"].endswith("Z") and data["models"][0]["maker"] == "liquid"
     assert path.name.startswith(data["at"].replace("-", "").replace(":", ""))
     # A second add in the same second gets its own file: never an overwrite
-    assert corrections.add(Args) == 0
-    assert len(list((tmp_path / "corrections").glob("*.json"))) == 2
+    for index in range(2, 12):
+        Args.reason = f"revision {index}"
+        assert corrections.add(Args) == 0
+    fragments, found = corrections.load_fragments(tmp_path / "corrections")
+    assert not found
+    assert len(fragments) == 11
+    assert corrections.aggregate(fragments)["models"][0]["reason"] == "revision 11"
 
 
 def test_two_fragments_never_collide_and_the_newest_wins(tmp_path):

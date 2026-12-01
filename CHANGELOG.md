@@ -12,14 +12,7 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
-## 3.16.0 (2026-11-30)
-
-### Added
-- `crucible run` records a batch ID for each invocation. Use `crucible submit --batch ID` to package its task runs in a single ZIP for the dashboard.
-- `crucible submit --list-batches` shows recent local batches and their task coverage so the submission skill can find the right one.
-- `crucible submit` also accepts individual run folders or a dedicated results directory.
-
-## 3.16.0 (2026-12-01)
+## 3.17.0 (2026-12-01)
 
 ### Added
 - `crucible corrections add` writes one timestamped correction fragment (`<bundle>/corrections/<at>-<base>.json`)
@@ -27,6 +20,13 @@ here ([docs/versioning.md](docs/versioning.md)).
   bytes. `crucible corrections check` validates every fragment, and `crucible corrections aggregate` folds them
   into `corrections.json` with the newest fragment winning per `model.base` (or recorded publisher spelling).
   Nothing is deleted: an older fragment still documents how a value was recorded.
+
+## 3.16.0 (2026-11-30)
+
+### Added
+- `crucible run` records a batch ID for each invocation. Use `crucible submit --batch ID` to package its task runs in a single ZIP for the dashboard.
+- `crucible submit --list-batches` shows recent local batches and their task coverage so the submission skill can find the right one.
+- `crucible submit` also accepts individual run folders or a dedicated results directory.
 
 ## 3.15.0 (2026-11-30)
 

@@ -102,7 +102,10 @@ def load_fragments(folder: Path) -> tuple[list[dict], list[str]]:
         found += problems(data, path.name)
         if isinstance(data, dict):
             fragments.append({**data, "_name": path.name})
-    fragments.sort(key=lambda f: (str(f.get("at") or ""), f["_name"]))
+    fragments.sort(key=lambda f: (str(f.get("at") or ""), [
+        int(part) if index % 2 else part
+        for index, part in enumerate(re.split(r"(\d+)", Path(f["_name"]).stem))
+    ]))
     return fragments, found
 
 
@@ -148,8 +151,15 @@ def add(args) -> int:
     if found:
         print("Not written:\n  " + "\n  ".join(found))
         return 1
-    path = fragment_path(folder, at, args.base or args.from_spelling)
-    write_json(path, record)
+    folder.mkdir(parents=True, exist_ok=True)
+    while True:
+        path = fragment_path(folder, at, args.base or args.from_spelling)
+        try:
+            with path.open("x", encoding="utf-8") as target:
+                target.write(json.dumps(record, indent=1, ensure_ascii=False) + "\n")
+            break
+        except FileExistsError:
+            continue
     print(f"Added {path}")
     return 0
 
