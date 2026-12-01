@@ -12,6 +12,11 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.19.0 (2026-12-01)
+
+- `crucible submit` includes the workspace files and normalized tool calls needed to reproduce
+  deterministic scores. The dashboard can replay evidence without publishing it in the results bundle.
+
 ## 3.18.1 (2026-12-01)
 
 ### Fixed

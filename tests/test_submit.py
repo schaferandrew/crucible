@@ -108,3 +108,46 @@ def test_list_batches_shows_recent_model_and_coverage_without_packaging(tmp_path
     }
     assert batches[1]["recorded"] == batches[1]["planned"] == 1
     assert not archive.exists()
+
+
+def test_zip_includes_only_evidence_the_rubric_uses(tmp_path):
+    from crucible import submission_evidence, workspace
+
+    meta = run_meta("calendar-team-of-16")
+    meta["harness"]["id"] = "pi"
+    run = write_run(tmp_path / "run", meta, "Two slots.")
+    prompt = workspace.load_task(meta["task"]["id"])
+    expected = [item for check in prompt["checks"] if check["type"] == "tool_calls" for item in check["items"]]
+    covered = next(item for item in expected if item.get("covers"))
+    (run / "session.json").write_text(json.dumps([
+        {"type": "toolCall", "name": covered["tool"], "args": {"calendars": [{"id": "one"}], "private": "omit"}},
+        {"type": "toolCall", "name": "unrelated", "args": {"private": "omit"}},
+    ]))
+    (run / "private.txt").write_text("omit")
+    archive = tmp_path / "results.zip"
+    assert submit.package([run], archive) == 1
+    with ZipFile(archive) as result:
+        path, = [name for name in result.namelist() if name.startswith("evidence/")]
+        evidence = json.loads(result.read(path))
+        assert evidence["tool_calls"] == [{"name": covered["tool"], "args": {"calendars": ["one"]}}]
+        assert all("session.json" not in name and "private.txt" not in name for name in result.namelist())
+
+    # A workspace-only rubric includes its selected file, preserving its bytes.
+    meta = run_meta("two-calendar-slots-json")
+    meta["harness"]["id"] = "pi"
+    run = write_run(tmp_path / "workspace-run", meta, "Done.")
+    work = run / "workspace"
+    work.mkdir()
+    (work / "slots.json").write_bytes(b'{"slots": []}')
+    (work / "elsewhere.txt").write_text("omit")
+    evidence_dir = tmp_path / "evidence"
+    task = workspace.load_task(meta["task"]["id"])
+    submission_evidence.collect(run, task, evidence_dir)
+    assert sorted(p.name for p in evidence_dir.rglob("*") if p.is_file()) == ["manifest.json", "slots.json"]
+    restored = tmp_path / "restored"
+    restored.mkdir()
+    submission_evidence.restore(task, evidence_dir, restored)
+    assert (restored / "workspace" / "slots.json").read_bytes() == b'{"slots": []}'
+    (evidence_dir / "workspace" / "elsewhere.txt").write_text("unexpected")
+    with pytest.raises(ValueError, match="outside the pinned rubric"):
+        submission_evidence.restore(task, evidence_dir, restored)

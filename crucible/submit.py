@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from crucible import bundle, runrecord
+from crucible import bundle, runrecord, submission_evidence, workspace
 
 FORM_URL = "https://github.com/schaferandrew/crucible-dashboard/issues/new?template=submit-results.yml"
 MAX_ZIP_BYTES = 20 * 1024 * 1024
@@ -45,6 +45,8 @@ def package(run_dirs: list[Path], output: Path) -> int:
                         or type(score.get("rubric_version")) is not int or score["rubric_version"] < 1):
                     raise ValueError(f"{path} has a score with invalid run identity, method, or rubric version")
             bundle.add_run(publisher, path, include_status=False)
+            prompt = workspace.load_task(meta["task"]["id"])
+            submission_evidence.collect(path, prompt, Path(temp) / "evidence" / uuid)
 
         if publisher.errors or publisher.skipped:
             raise ValueError("\n".join(publisher.errors + publisher.skipped))
@@ -55,13 +57,17 @@ def package(run_dirs: list[Path], output: Path) -> int:
             raise ValueError("\n".join(problems[:10]))
 
         files = sorted(path for path in staged.rglob("*") if path.is_file())
-        sizes = [path.stat().st_size for path in files]
-        if len(files) > MAX_MEMBERS or max(sizes) > MAX_MEMBER_BYTES or sum(sizes) > MAX_EXPANDED_BYTES:
+        evidence_root = Path(temp) / "evidence"
+        evidence = sorted(path for path in evidence_root.rglob("*") if path.is_file())
+        sizes = [path.stat().st_size for path in files + evidence]
+        if len(sizes) > MAX_MEMBERS or max(sizes) > MAX_MEMBER_BYTES or sum(sizes) > MAX_EXPANDED_BYTES:
             raise ValueError("the selected runs exceed the submission limits. Select fewer runs.")
         archive = Path(temp) / output.name
         with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zip_file:
             for path in files:
                 zip_file.write(path, path.relative_to(staged).as_posix())
+            for path in evidence:
+                zip_file.write(path, path.relative_to(Path(temp)).as_posix())
         if archive.stat().st_size > MAX_ZIP_BYTES:
             raise ValueError("the ZIP exceeds 20 MiB. Select fewer runs.")
         # Link only after the ZIP is complete and leave any existing output untouched.
