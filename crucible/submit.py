@@ -66,14 +66,50 @@ def package(run_dirs: list[Path], output: Path) -> int:
         return publisher.counts["runs"]
 
 
+def select_batch(runs_dir: Path, batch_id: str) -> tuple[list[Path], int]:
+    if not UUID.fullmatch(batch_id):
+        raise ValueError("Provide a batch UUID printed by crucible run.")
+    paths = []
+    planned_counts = set()
+    for path in runrecord.run_dirs(runs_dir):
+        local = runrecord.read(path).get("local")
+        batch = local.get("batch") if isinstance(local, dict) else None
+        if not isinstance(batch, dict) or batch.get("id") != batch_id:
+            continue
+        planned = batch.get("planned")
+        if type(planned) is not int or planned < 1:
+            raise ValueError(f"Invalid batch metadata in {path}.")
+        paths.append(path)
+        planned_counts.add(planned)
+    if not paths:
+        raise ValueError(f"No task runs for batch {batch_id} in {runs_dir}.")
+    if len(planned_counts) != 1 or len(paths) > max(planned_counts):
+        raise ValueError(f"Inconsistent batch metadata for batch {batch_id}.")
+    return paths, planned_counts.pop()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="crucible submit", description=__doc__)
-    parser.add_argument("--run", type=Path, action="append", required=True,
-                        help="Local run directory containing meta.json. Repeat to include more runs.")
+    selector = parser.add_mutually_exclusive_group(required=True)
+    selector.add_argument("--batch", help="Batch UUID printed by crucible run.")
+    selector.add_argument("--run", type=Path, action="append",
+                          help="Local run directory containing meta.json. Repeat to select individual runs.")
+    selector.add_argument("--from-directory", type=Path,
+                          help="Include every task run under a dedicated crucible run --output directory.")
+    parser.add_argument("--runs", type=Path, help="Root to look in for --batch (default: runs).")
     parser.add_argument("--output", type=Path, default=Path("crucible-results.zip"))
     args = parser.parse_args()
+    if args.runs and not args.batch:
+        parser.error("--runs requires --batch")
     try:
-        count = package(args.run, args.output)
+        if args.batch:
+            paths, planned = select_batch(args.runs or Path("runs"), args.batch)
+            print(f"Batch contains {len(paths)} of {planned} scheduled task runs.")
+        elif args.from_directory:
+            paths = runrecord.run_dirs(args.from_directory)
+        else:
+            paths = args.run
+        count = package(paths, args.output)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(f"Packaged {count} runs in {args.output.resolve()}")

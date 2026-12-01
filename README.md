@@ -265,6 +265,20 @@ An exact match earns full points, and the penalty grows with the distance: a gra
 ### Review (future)
 `crucible judge <run_dir> <payload.json>` saves an AI judge's per-criterion scores (following [crucible/judge_instructions.md](crucible/judge_instructions.md)) to `agent_results.json`, and `crucible score <run>` records a person's in `results.json`. Both exist for the tasks that can't be scored automatically yet, but aren't part of the normal workflow; automatic scores (checks and hidden tests) always win, then a person's, then the judge's.
 
+### Submitting results to the community dashboard
+
+`crucible run` prints a batch ID for the tasks it schedules in one invocation. Package the resulting
+task runs together and attach the ZIP to the public results form:
+
+```sh
+crucible submit --batch BATCH_ID
+```
+
+If the original command used `--output DIR`, pass `--runs DIR` to find the batch. The packager reports
+how many scheduled task runs it found, including when a run was interrupted. Each invocation has
+its own batch ID, including when starting again with `--skip-done`. For older results stored in one
+dedicated output directory, use `crucible submit --from-directory DIR`.
+
 ### Publishing results
 
 `crucible publish` adds this machine's results to the dashboard's `bundle/` folder in **bundle format 3** ([docs/bundle-format.md](docs/bundle-format.md)): one file per run (`runs/<yyyy-mm>/<run_uuid>.json`), one per score record and status record, and one catalog per suite that holds every label, tier and weight the page shows. Full outputs go to `bundle/outputs/`. Publishing only adds files, keyed by each run's permanent `run_uuid`, so publishing twice changes nothing and two machines never touch the same file; everything is validated before it's written. Runs through a harness their mode doesn't use (chat: direct; agentic: opencode, pi) are skipped and listed, and stay in `runs/`.
@@ -274,14 +288,23 @@ crucible publish                         # this machine's runs -> ../crucible-da
 crucible publish --dry-run               # what would be added
 crucible publish --to <folder>           # somewhere else (or set CRUCIBLE_PUBLISH_DIR)
 crucible publish --check <folder>        # validate a folder and recompute every run's content hash
+crucible publish --import-from <dir> --to <folder>  # add records another format-3 bundle has and this one lacks
 crucible export --format 2 --out <file>  # legacy single-file export
 crucible migrate --bundle <file> --to <folder>   # convert another machine's format-2 bundle into records
 crucible coverage [--suite v4] [--json]  # which suite tasks each model has finished, and the command for the rest
 ```
 
-A model recorded under a bad name (no maker, a packager prefix, a quant tag in it) is fixed in
-`corrections.yaml`, never in the published run: `crucible publish` sends that file along, and
-`crucible publish --check` lists every published name that still needs an entry.
+A model recorded under a bad name (no maker, a packager prefix, a quant tag in it) is fixed in the
+bundle's `corrections.json`, never in the published run. That file belongs to the published bundle
+(the dashboard adds entries there), so `crucible publish` only *appends* the entries
+`corrections.yaml` has and the bundle lacks; it never rewrites what is already published, and
+`crucible publish --check` reports any entry this checkout has that the bundle is missing.
+
+A bundle made elsewhere — a removable drive's `crucible-results`, or one from another machine —
+is added with `crucible publish --import-from <dir> --to <folder>`, which follows the same rules:
+it copies only the records the destination lacks, validates each, keeps a record that's already
+published exactly as it is (a rescore or a metric added when it was published are not merged in),
+appends status entries, and imports a run's output only with that run. Running it twice adds nothing.
 
 The live [Crucible dashboard](https://www.schaferandrew.com/crucible-dashboard/) builds from its
 format-3 bundle. See the [publish-results skill](.claude/skills/publish-results/SKILL.md)

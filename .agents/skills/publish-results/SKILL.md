@@ -8,9 +8,16 @@ description: Publish Crucible results to crucible-dashboard from this machine or
 `schaferandrew/crucible-dashboard` owns the format-3 results bundle in `bundle/`, including
 `bundle/outputs/`. The dashboard generates its site data from that bundle on every deploy.
 
+Three ways in, all writing to that one bundle:
+
 - **Machine → USB.** Use the [sync-runs-usb skill](../sync-runs-usb/SKILL.md).
-- **Machine → dashboard.** Publish local runs with `crucible publish --to "$BUNDLE"`.
-- **USB → dashboard.** Validate and import the existing bundle as described below.
+- **Machine → dashboard.** `crucible publish --to "$BUNDLE"`.
+- **USB → dashboard.** `crucible publish --import-from "$USB" --to "$BUNDLE"` (one command, below).
+
+**Never copy records with `cp`, Finder or drag-and-drop.** On macOS every such copy also writes an
+AppleDouble sidecar (`._<name>`), which `--check` then parses as a record and fails the whole bundle.
+`publish --to` and `publish --import-from` are the only ways records go into a bundle: both only add,
+validate every record against its schema, and never rewrite one already published.
 
 ## Set up a results worktree
 
@@ -25,7 +32,58 @@ git -C "$DASHBOARD" worktree add -b publish-results "$PREVIEW" origin/main
 BUNDLE="$PREVIEW/bundle"
 ```
 
-## Publish this machine's runs
+## USB → dashboard
+
+`$USB` is the resolved `crucible-results/` folder (a volume root means `"$VOLUME/crucible-results"`).
+
+1. Validate both sides. Stop and report on a nonzero exit.
+
+   ```bash
+   uv run crucible publish --check "$USB"
+   uv run crucible publish --check "$BUNDLE"
+   ```
+
+   Report warnings, they aren't failures: runs published before records were hashed can't be
+   verified, and a `model.base` with no maker needs an entry in the bundle's `corrections.json`
+   (never an edit to a run). A `corrections.yaml has N entries corrections.json lacks` warning means
+   this checkout knows corrections the site doesn't: a publish appends them, and the reverse (entries
+   only the bundle has) is normal and is not reported.
+
+   A wall of `._*` "not valid JSON" errors is copy junk, not corruption: `find "$USB" -name '._*' -delete`,
+   then check again. A zero-byte record is a copy that was cut short — delete it and fix that bundle
+   before importing from it.
+
+2. Preview, then import:
+
+   ```bash
+   uv run crucible publish --import-from "$USB" --to "$BUNDLE" --dry-run
+   uv run crucible publish --import-from "$USB" --to "$BUNDLE"
+   ```
+
+   The output is the report:
+
+   - `Imported N runs, N scores, …` — what was added.
+   - `… X already there, Y conflicting (kept the published copy)` — **conflict counts are expected
+     and need no action.** A record already in the dashboard is never replaced, even when the other
+     machine's copy has different bytes (a rescore, or a metric added when it was published).
+   - `Skipped … already published under another month folder` — should be empty; say so if not.
+   - `Not imported (invalid)` — a real error: stop and show it.
+
+   `corrections.json` is not imported: it belongs to the destination bundle, which the dashboard
+   owns and edits. A publish appends anything this checkout's `corrections.yaml` has and the bundle
+   lacks; `--check` reports such a gap, which is the only thing to act on here.
+
+3. Confirm, without diffing thousands of files by hand:
+
+   ```bash
+   uv run crucible publish --check "$BUNDLE"
+   uv run crucible publish --import-from "$USB" --to "$BUNDLE"
+   ```
+
+   Exit 0 from `--check` (it recomputes every run's content hash) and **0 added** on the second
+   import are the proof the import is complete. Re-running the import is safe and cheap.
+
+## Machine → dashboard
 
 From the Crucible checkout, verify versions and suites and refresh scores with
 `uv run crucible versions`, `uv run crucible suite verify`, and `uv run crucible checks`.
@@ -38,27 +96,31 @@ uv run crucible publish --check "$BUNDLE"
 
 For pre-3.0 runs, show `uv run crucible migrate --dry-run` before migrating local data.
 
-## Import a USB bundle
-
-Set `USB` to the resolved `crucible-results/` directory. Inspect AppleDouble sidecars (`._*`)
-and zero-byte files if validation fails. Clean copy artifacts and revalidate before importing.
-
-1. From Crucible, run `uv run crucible publish --check "$USB"` and
-   `uv run crucible publish --check "$BUNDLE"`. Stop on a nonzero exit and report validation errors.
-   Report any warnings. A model-name correction belongs in Crucible's `corrections.yaml`.
-2. Compare paths in `catalog/`, `runs/`, `scores/`, `status/` and `outputs/`. Skip identical files,
-   copy missing files, and preserve existing dashboard files when bytes differ. Report conflict
-   counts. For legacy transfers with outputs at the root, copy an output into `outputs/` only if
-   an imported run references that exact file. If a correction needs updating, use the current
-   Crucible registry as the source.
-3. Validate the destination again, then repeat the comparison to verify that no additions remain.
-
 ## Preview and deploy
 
 In the dashboard worktree, run `npm ci`, `npm run data:gen`, `npm run check`, `npm test`, and
-`npm run build`. Verify the imported runs in `static/data/runs/` or use `npm run dev` to view them at
+`npm run build`. Confirm the imported runs reached the page's data — one file per run, so no giant
+diff: `ls "static/data/runs/<run_uuid>.json"` for a run you imported — or use `npm run dev` and view
 `http://localhost:5173/crucible-dashboard/`.
 
 When asked to publish, commit the bundle changes on the feature branch and open a dashboard PR
 against `main`. The Deploy workflow starts after merge. Verify the results at
 `https://www.schaferandrew.com/crucible-dashboard/` once it succeeds.
+
+## If `gh` can't authenticate
+
+`gh pr create` failing with `HTTP 401: Bad credentials` usually means a stale legacy PAT is exported
+as `GITHUB_TOKEN` (or `GH_TOKEN`), which overrides the keyring. Don't add it to a `.env`: unset it and
+use the device flow, which stores the token in the keyring.
+
+```bash
+env -u GITHUB_TOKEN -u GH_TOKEN gh auth login --hostname github.com --git-protocol ssh --web
+env -u GITHUB_TOKEN -u GH_TOKEN gh auth setup-git --hostname github.com   # HTTPS remotes too, not just SSH
+```
+
+Prefix later `gh` and `git` calls with `env -u GITHUB_TOKEN -u GH_TOKEN` for the rest of that shell's
+life, or start a fresh one: a login shell sets neither variable.
+
+If a shell config needs to provide the variable for tools that read it, derive it from the
+keyring rather than storing a PAT (`GITHUB_TOKEN="$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token)"`).
+A stale `GITHUB_TOKEN` in a secrets file sourced by `.zshrc`/`.bashrc` is the usual culprit.

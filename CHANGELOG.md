@@ -12,10 +12,34 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.16.0 (2026-11-30)
+
+### Added
+- `crucible run` records a batch ID for each invocation. Use `crucible submit --batch ID` to package its task runs in a single ZIP for the dashboard.
+- `crucible submit` also accepts individual run folders or a dedicated results directory.
+
+## 3.15.0 (2026-11-30)
+
+### Changed
+- `corrections.json` belongs to the published bundle. The dashboard owns that file once results are
+  live, and adds entries where the results are edited, so `crucible publish` no longer rewrites it
+  from `corrections.yaml`: it appends the entries the bundle lacks and leaves everything already
+  there exactly as published, including entries only the bundle has. Before this, publishing from a
+  checkout whose `corrections.yaml` was behind deleted corrections added on the dashboard side, which
+  silently un-normalized the runs they covered.
+- `crucible publish --check` warns about entries this checkout's `corrections.yaml` has that the
+  bundle lacks, so a gap is visible without publishing. Entries the bundle has and the checkout
+  doesn't are normal and not reported. `--import-from` still leaves the file untouched.
+
 ## 3.14.0 (2026-11-30)
 
 ### Added
-- `crucible submit` packages selected runs in a ZIP for the dashboard's GitHub submission form.
+- `crucible publish --import-from DIR` copies the records a format-3 bundle is missing from another one (a
+  removable drive's `crucible-results`, or a bundle made on another machine). It only ever adds: a record
+  already published stays as it is, even when the source has different bytes (a rescore or a metric added
+  when it was published), status records have their extra entries appended, and every copy is validated
+  against its schema first. An output is imported only with the run whose content hash covers it, so
+  `crucible publish --check` stays clean. Importing twice adds nothing.
 
 ## 3.13.0 (2026-11-24)
 

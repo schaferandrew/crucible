@@ -17,9 +17,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import shutil
 import sys
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -95,7 +97,8 @@ def _context_problem(agent: Agent, model: str | None, reasoning: str = "default"
 
 
 def _write_meta(ctx: RunContext, agent: Agent, prompt_def: dict, result: dict,
-                started_at: str, elapsed: float, billed_usd: float | None = None) -> dict:
+                started_at: str, elapsed: float, billed_usd: float | None = None,
+                *, batch: dict | None = None) -> dict:
     """The run record (see crucible/runrecord.py and docs/data-model.md)."""
     # Every run dir has the same shape, even when the TUI printed to the terminal
     for name in ("stdout.txt", "stderr.txt"):
@@ -142,6 +145,7 @@ def _write_meta(ctx: RunContext, agent: Agent, prompt_def: dict, result: dict,
             "tools": {"builtin_web": agent.builtin_web_tools, "mcp_servers": available_mcp_servers(ctx.mcp_servers)},
             "watch": ctx.watch,
             "platform": sys.platform,
+            **({"batch": batch} if batch is not None else {}),
         },
     }
     _save_meta(ctx.run_dir, meta)
@@ -153,7 +157,8 @@ def _save_meta(run_dir: Path, meta: dict) -> None:
 
 
 def run_single(task_id: str, model: str | None, watch: bool, timeout: int,
-               output_dir: Path, agent_name: str = DEFAULT_AGENT, reasoning: str = "default") -> str:
+               output_dir: Path, agent_name: str = DEFAULT_AGENT, reasoning: str = "default",
+               *, batch: dict | None = None) -> str:
     """Run one test end to end; returns its run_path. Raises RunRefused."""
     prompt_def = workspace.load_task(task_id)
     validate_category(prompt_def.get("category"))
@@ -188,7 +193,7 @@ def run_single(task_id: str, model: str | None, watch: bool, timeout: int,
         _discard(ctx.run_dir)
         raise
     elapsed = time.time() - start
-    meta = _write_meta(ctx, agent, prompt_def, result, started_at, elapsed, bill.usd)
+    meta = _write_meta(ctx, agent, prompt_def, result, started_at, elapsed, bill.usd, batch=batch)
     _record_outcome(ctx, meta)
     try:
         _record_checks(ctx, prompt_def, meta)
@@ -344,10 +349,11 @@ def _read_meta(run_dir: Path) -> dict:
 # CLI
 # --------------------------------------------------------------------------
 
-def run_plan(plan: planner.Plan, watch: bool, output_dir: Path) -> list[str]:
+def run_plan(plan: planner.Plan, watch: bool, output_dir: Path, *, batch_id: str | None = None) -> list[str]:
     """Run every step; stop early when the setup is broken rather than the model."""
     run_paths, setup_failures = [], 0
     total = len(plan.steps)
+    batch = {"id": batch_id, "planned": total} if batch_id else None
     for mode, steps in plan.groups():
         if len(plan.groups()) > 1:
             print(f"\n=== {MODE_LABELS[mode]} tests ({len(steps)}) ===")
@@ -357,7 +363,7 @@ def run_plan(plan: planner.Plan, watch: bool, output_dir: Path) -> list[str]:
                 print(f"\n[{i}/{total}] {step.task_id}  ({step.area}, {step.tier}, {step.harness})")
             try:
                 run_path = run_single(step.task_id, plan.model, watch, step.timeout, output_dir, step.harness,
-                                    plan.reasoning)
+                                    plan.reasoning, batch=batch)
             except RunRefused as exc:
                 print(f"[SKIPPED] {step.task_id}: {exc}")
                 run_path = None
@@ -439,10 +445,16 @@ def main() -> None:
     if args.watch and not any(s.mode == "agentic" for s in plan.steps):
         print("Note: --watch opens an agent's TUI, so it only applies to agentic tests; "
               "chat tests show a live progress line instead.")
-    run_paths = run_plan(plan, args.watch, args.output)
+    batch_id = str(uuid.uuid4())
+    if plan.steps:
+        print(f"\nBatch ID {batch_id}", flush=True)
+    run_paths = run_plan(plan, args.watch, args.output, batch_id=batch_id)
 
     summary = []
     for run_path in run_paths:
         meta = _read_meta(args.output / run_path)
         summary.append(((meta.get("outcome") or {}).get("harness_status", "?"), meta.get("elapsed_s"), run_path))
     console.print_suite_summary(summary)
+    if run_paths:
+        root = "" if args.output == Path("runs") else f" --runs {shlex.quote(str(args.output))}"
+        print(f"\nPackage this batch with crucible submit --batch {batch_id}{root}")

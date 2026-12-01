@@ -7,14 +7,16 @@ Format 3 (docs/bundle-format.md) is one file per thing, so publishing only ever 
   <to>/runs/<yyyy-mm>/<run_uuid>.json                one run record, never edited
   <to>/scores/<yyyy-mm>/<run_uuid>.r<n>.<method>.json one score record per rubric version and method
   <to>/status/<run_uuid>.json                        status records (invalidations), append-only
-  <to>/corrections.json                              model fields the page reads differently
+  <to>/corrections.json                              model fields the page reads differently, owned by the
+                                                     published bundle: entries are only ever appended
   <outputs>/<run_uuid>.txt                           the model's full output, outside _data
 
 Publishing twice writes nothing; nothing published is deleted or rewritten, except the latest
-suite's catalog (task names and summaries may change), status files (only appended to) and
-corrections.json (corrections.yaml, the reviewed fixes for badly recorded model fields). Every
-file is validated before it's written, and `crucible publish --check <to>` validates a folder and
-recomputes every run's content hash.
+suite's catalog (task names and summaries may change) and status/corrections files, which are only
+appended to. corrections.json belongs to the bundle (the dashboard adds entries there), so a publish
+merges in the entries this checkout's corrections.yaml has and the bundle lacks, never rewriting what
+is already published. Every file is validated before it's written, and `crucible publish --check <to>`
+validates a folder and recomputes every run's content hash.
 """
 from __future__ import annotations
 
@@ -219,6 +221,7 @@ class Publisher:
         self.counts = {"runs": 0, "scores": 0, "status": 0, "catalogs": 0, "corrections": 0, "outputs": 0, "invalid": 0}
         self.errors: list[str] = []
         self.skipped: list[str] = []
+        self.added_corrections: list[str] = []
         self.runs = {p.stem for p in (to / "runs").glob("*/*.json")}
         self.scores = {p.name for p in (to / "scores").glob("*/*.json")}
 
@@ -268,10 +271,63 @@ class Publisher:
                     self.counts["catalogs"] += 1
 
     def add_corrections(self, source: Path | None = None) -> None:
-        """The one file publish rewrites whole: it's a reviewed list, never a run."""
-        path, data = self.to / CORRECTIONS_FILE, corrections(source)
-        if runrecord.read_json(path) != data and self._write("corrections", path, data):
+        """Append to the bundle's corrections.json, never rewrite it.
+
+        The published corrections belong to the bundle: the dashboard owns that file once it's live and
+        entries are added there, so writing this checkout's corrections.yaml whole would delete them.
+        Only entries the bundle doesn't have yet are added, and nothing already there is touched.
+        """
+        path = self.to / CORRECTIONS_FILE
+        exists = path.exists()
+        have = runrecord.read_json(path) if exists else None
+        if exists and have is None:
+            self.errors.append(f"{CORRECTIONS_FILE}: not valid JSON; left as it is")
+            self.counts["invalid"] += 1
+            return
+        merged, added = merge_corrections(have, corrections(source))
+        if not added:
+            return
+        if self._write("corrections", path, merged):
             self.counts["corrections"] += 1
+            self.added_corrections += added
+
+
+def merge_corrections(have: dict | None, want: dict) -> tuple[dict, list[str]]:
+    """`want`'s entries appended to `have` without changing what `have` already says.
+
+    Returns the record to write and what would be added, named so a publish can report it. Entries
+    are identified by a model's `base` and a publisher mapping's `from`; `have` keeps its own record
+    and format fields, since the bundle may be newer than this checkout.
+    """
+    if have is None:
+        added = [f"model {m['base']}" for m in want["models"]] + [f"publisher {p['from']}" for p in want["publishers"]]
+        return want, added
+    models, bases = list(have.get("models") or []), {m["base"] for m in have.get("models") or []}
+    publishers, froms = list(have.get("publishers") or []), {p["from"] for p in have.get("publishers") or []}
+    added = []
+    for m in want["models"]:
+        if m["base"] not in bases:
+            models.append(m)
+            bases.add(m["base"])
+            added.append(f"model {m['base']}")
+    for p in want["publishers"]:
+        if p["from"] not in froms:
+            publishers.append(p)
+            froms.add(p["from"])
+            added.append(f"publisher {p['from']}")
+    return ({**have, "models": models, "publishers": publishers} if added else have), added
+
+
+def corrections_gap_warnings(to: Path) -> list[str]:
+    """Corrections this checkout has that the bundle lacks: a publish appends them, a check should say so.
+
+    The reverse (entries the bundle has and this checkout doesn't) is normal, not a warning: the
+    dashboard owns the published file and adds its own corrections there.
+    """
+    have = runrecord.read_json(to / CORRECTIONS_FILE) or {}
+    _, added = merge_corrections(have, corrections())
+    return [f"corrections.yaml has {len(added)} entries {CORRECTIONS_FILE} lacks (a publish appends them): "
+            + ", ".join(added[:8])] if added else []
 
 
 def corrections(source: Path | None = None) -> dict:
@@ -386,7 +442,7 @@ def base_warnings(to: Path) -> list[str]:
         base = ((runrecord.read_json(path) or {}).get("model") or {}).get("base")
         if base and base not in fixed and unnormalized(base):
             seen[base] = seen.get(base, 0) + 1
-    return [f"model.base {b!r} ({n} runs): {', '.join(unnormalized(b))}; add it to corrections.yaml"
+    return [f"model.base {b!r} ({n} runs): {', '.join(unnormalized(b))}; add it to the bundle's corrections.json"
             for b, n in sorted(seen.items())]
 
 
@@ -412,6 +468,145 @@ def default_outputs(to: Path) -> Path:
     return to.parent.parent / "crucible-data" / "outputs" if to.parent.name == "_data" else to / "outputs"
 
 
+# --------------------------------------------------------------------------
+# Importing another bundle (USB -> dashboard)
+# --------------------------------------------------------------------------
+
+# A bundle's records: what's copied. corrections.json isn't (it comes from corrections.yaml, see
+# `add_corrections`), and neither is the bundle's README.
+IMPORT_KINDS = (("catalog", "catalog/*.json"), ("run", "runs/*/*.json"), ("score", "scores/*/*.json"))
+COUNT_KEY = {"catalog": "catalogs", "run": "runs", "score": "scores"}
+
+
+class Importer:
+    """Copies the records `to` is missing from another format-3 folder, and nothing else.
+
+    Published records are never edited, so a record already at the destination is kept as it is, even
+    when the source has different bytes (a rescore, or a metric added when it was published). Only
+    whole files the destination doesn't have are copied, each validated against its schema first, so
+    importing twice adds nothing. Status records are the one exception: they're append-only, so the
+    source's extra entries are appended after the ones already published.
+    """
+
+    def __init__(self, source: Path, to: Path, outputs: Path, dry_run: bool = False):
+        self.source, self.to, self.outputs, self.dry_run = source, to, outputs, dry_run
+        self.source_outputs = default_outputs(source)
+        self.counts = {"runs": 0, "scores": 0, "status": 0, "catalogs": 0, "outputs": 0, "invalid": 0}
+        self.identical = 0
+        self.conflicts: list[str] = []      # same path, different bytes: the published copy wins
+        self.duplicates: list[str] = []     # a run_uuid already published under another month folder
+        self.errors: list[str] = []
+        self.published = {p.stem: p for p in (to / "runs").glob("*/*.json")}
+
+    def add_records(self, kind: str, pattern: str) -> None:
+        for src in sorted(self.source.glob(pattern)):
+            rel = src.relative_to(self.source)
+            dst = self.to / rel
+            wanted = src.read_bytes()
+            if dst.exists():
+                if dst.read_bytes() == wanted:
+                    self.identical += 1
+                else:
+                    self.conflicts.append(str(rel))
+                continue
+            if kind == "run" and src.stem in self.published:
+                self.duplicates.append(f"{rel} (already published as {self.published[src.stem].relative_to(self.to)})")
+                continue
+            data = runrecord.read_json(src)
+            found = record_problems(kind, data) if data is not None else [f"{rel}: not valid JSON"]
+            if found:
+                self.errors.append(f"{rel}: " + "; ".join(found[:5]))
+                self.counts["invalid"] += 1
+                continue
+            # A run is only importable with the exact output its content hash covers, and an output
+            # already published is never replaced
+            if kind == "run" and data.get("output_ref"):
+                name = Path(data["output_ref"]).name
+                src_out = self.source_outputs / name
+                dst_out = self.outputs / name
+                if not src_out.exists():
+                    self.errors.append(f"{rel}: output {data['output_ref']} is missing from {self.source}")
+                    self.counts["invalid"] += 1
+                    continue
+                if dst_out.exists() and dst_out.read_bytes() != src_out.read_bytes():
+                    self.conflicts.append(f"{rel} (its output differs: {data['output_ref']})")
+                    continue
+            if not self.dry_run:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(wanted)
+                if kind == "run" and data.get("output_ref"):
+                    name = Path(data["output_ref"]).name
+                    if not (self.outputs / name).exists():
+                        self.outputs.mkdir(parents=True, exist_ok=True)
+                        (self.outputs / name).write_bytes((self.source_outputs / name).read_bytes())
+                        self.counts["outputs"] += 1
+            self.counts[COUNT_KEY[kind]] += 1
+            if kind == "run":
+                self.published[src.stem] = dst
+
+    def add_status(self) -> None:
+        folder = self.source / "status"
+        if not folder.is_dir():
+            return
+        for src in sorted(folder.glob("*.json")):
+            rel = src.relative_to(self.source)
+            dst = self.to / rel
+            wanted = runrecord.read_json(src)
+            have = runrecord.read_json(dst) if dst.exists() else None
+            if wanted is None:
+                self.errors.append(f"{rel}: not valid JSON")
+                self.counts["invalid"] += 1
+                continue
+            if have is None:
+                found = record_problems("status", wanted)
+                if found:
+                    self.errors.append(f"{rel}: " + "; ".join(found[:5]))
+                    self.counts["invalid"] += 1
+                    continue
+                if not self.dry_run:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(src.read_bytes())
+                self.counts["status"] += len(wanted)
+            elif wanted == have or (len(wanted) <= len(have) and have[:len(wanted)] == wanted):
+                self.identical += 1
+            elif len(wanted) > len(have) and wanted[:len(have)] == have:
+                # Append-only, like a publish: the extra invalidations happened after the published ones
+                found = record_problems("status", wanted)
+                if found:
+                    self.errors.append(f"{rel}: " + "; ".join(found[:5]))
+                    self.counts["invalid"] += 1
+                    continue
+                if not self.dry_run:
+                    dst.write_text(json.dumps(wanted, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+                self.counts["status"] += len(wanted) - len(have)
+            else:
+                self.conflicts.append(f"{rel} (its status entries aren't a continuation of the published ones)")
+
+    def add_outputs(self) -> None:
+        """Outputs no run references are never read, so only a published run's output is copied."""
+        if not self.source_outputs.is_dir():
+            return
+        for src in sorted(self.source_outputs.glob("*.txt")):
+            if src.stem not in self.published or (self.outputs / src.name).exists():
+                continue
+            if not self.dry_run:
+                self.outputs.mkdir(parents=True, exist_ok=True)
+                (self.outputs / src.name).write_bytes(src.read_bytes())
+            self.counts["outputs"] += 1
+
+
+def import_from(source: Path, to: Path, outputs: Path | None = None, dry_run: bool = False) -> Importer:
+    """Copy the records `to` is missing from the format-3 bundle at `source`."""
+    if not (source / "runs").is_dir():
+        raise SystemExit(f"{source} isn't a format-3 bundle (no runs/ folder)")
+    imp = Importer(source, to, outputs or default_outputs(to), dry_run)
+    for kind, pattern in IMPORT_KINDS:
+        imp.add_records(kind, pattern)
+    imp.add_status()
+    imp.add_outputs()
+    return imp
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="crucible publish", description=__doc__.splitlines()[0])
     parser.add_argument("--to", type=Path, help="The results bundle (default: CRUCIBLE_PUBLISH_DIR, else "
@@ -420,12 +615,15 @@ def main() -> None:
     parser.add_argument("--runs", type=Path, default=Path("runs"))
     parser.add_argument("--dry-run", action="store_true", help="Say what would be added; write nothing")
     parser.add_argument("--check", type=Path, metavar="DIR", help="Only validate a published folder and its content hashes")
+    parser.add_argument("--import-from", type=Path, metavar="DIR",
+                        help="Copy records this folder is missing from another format-3 bundle (USB -> dashboard). "
+                             "Never overwrites a record already published; use with --to and --dry-run")
     args = parser.parse_args()
 
     if args.check:
         found = check_folder(args.check, args.outputs or default_outputs(args.check))
         print("\n".join(found[:50]) if found else f"{args.check} is a valid format-3 folder.")
-        warnings = unverifiable_warnings(args.check) + base_warnings(args.check)
+        warnings = unverifiable_warnings(args.check) + base_warnings(args.check) + corrections_gap_warnings(args.check)
         if warnings:
             print("Warnings (not errors):\n  " + "\n  ".join(warnings))
         sys.exit(1 if found else 0)
@@ -433,6 +631,24 @@ def main() -> None:
     folder = args.to or next((d for d in DEFAULT_DIRS if d.parent.exists()), None)
     if folder is None:
         sys.exit("No data folder found; pass --to <dashboard>/bundle (or set CRUCIBLE_PUBLISH_DIR).")
+
+    if args.import_from:
+        imp = import_from(args.import_from, folder, args.outputs or default_outputs(folder), args.dry_run)
+        c = imp.counts
+        verb = "Would import" if args.dry_run else "Imported"
+        print(f"{verb} {c['runs']} runs, {c['scores']} scores, {c['status']} status entries, "
+              f"{c['catalogs']} catalogs, {c['outputs']} outputs from {args.import_from} into {folder}; "
+              f"{imp.identical} already there, {len(imp.conflicts)} conflicting (kept the published copy)")
+        if imp.duplicates:
+            print(f"Skipped {len(imp.duplicates)} runs already published under another month folder:\n  "
+                  + "\n  ".join(imp.duplicates[:10]))
+        if imp.conflicts:
+            print("Conflicting records (not imported, the published copy stays):\n  "
+                  + "\n  ".join(imp.conflicts[:10]))
+        if imp.errors:
+            print("Not imported (invalid):\n  " + "\n  ".join(imp.errors[:30]))
+            sys.exit(1)
+        sys.exit(0)
     pub = publish(args.runs, folder, args.outputs or default_outputs(folder), args.dry_run)
     c = pub.counts
     verb = "Would add" if args.dry_run else "Added"
@@ -441,6 +657,9 @@ def main() -> None:
     if pub.skipped:
         print(f"Skipped {len(pub.skipped)} runs through a harness their mode doesn't use (kept in {args.runs}/):\n  "
               + "\n  ".join(pub.skipped[:30]))
+    if pub.added_corrections:
+        print(f"Appended {len(pub.added_corrections)} corrections the bundle didn't have (existing entries kept):\n  "
+              + "\n  ".join(pub.added_corrections[:10]))
     if pub.errors:
         print("Not written (invalid):\n  " + "\n  ".join(pub.errors[:30]))
         sys.exit(1)
