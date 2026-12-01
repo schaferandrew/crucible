@@ -43,9 +43,6 @@ CORRECTIONS_FILE = "corrections.json"
 # Counts additive, optional fields across the bundle (docs/versioning.md#bundle-format). 1: model.origin on runs;
 # 2: corrections.json and model.reasoning.resolved_source; 3: registry/*.json
 FORMAT_REVISION = 3
-# Where publish writes when --to isn't given: the portfolio checkout next to this one
-DEFAULT_DIRS = [Path(os.environ["CRUCIBLE_PUBLISH_DIR"])] if os.environ.get("CRUCIBLE_PUBLISH_DIR") else []
-DEFAULT_DIRS.append(Path(__file__).resolve().parents[2] / "schaferandrew.github.io" / "_data" / "crucible")
 CHANGELOG_URL = "https://github.com/schaferandrew/crucible/blob/main/SUITE_CHANGELOG.md"
 
 TYPES = {"object": dict, "array": list, "string": str, "integer": int, "number": (int, float),
@@ -900,6 +897,16 @@ def unnormalized(base: str) -> list[str]:
     return issues
 
 
+def _default_publish_dir() -> Path | None:
+    configured = os.environ.get("CRUCIBLE_PUBLISH_DIR")
+    if configured:
+        return Path(configured)
+    sibling = Path(__file__).resolve().parents[2]
+    candidates = (sibling / "crucible-dashboard" / "bundle",
+                  sibling / "schaferandrew.github.io" / "_data" / "crucible")
+    return next((folder for folder in candidates if folder.parent.is_dir()), None)
+
+
 def default_outputs(to: Path) -> Path:
     """Outputs live outside _data, so Jekyll never parses them: <site>/crucible-data/outputs."""
     return to.parent.parent / "crucible-data" / "outputs" if to.parent.name == "_data" else to / "outputs"
@@ -1049,19 +1056,25 @@ def import_from(source: Path, to: Path, outputs: Path | None = None, dry_run: bo
 def main() -> None:
     parser = argparse.ArgumentParser(prog="crucible publish", description=__doc__.splitlines()[0])
     parser.add_argument("--to", type=Path, help="The bundle folder (default: CRUCIBLE_PUBLISH_DIR, else "
-                                                "../schaferandrew.github.io/_data/crucible)")
+                                                "../crucible-dashboard/bundle, with the legacy portfolio as a fallback)")
     parser.add_argument("--outputs", type=Path, help="Where full outputs go (default: <site>/crucible-data/outputs, or <to>/outputs)")
     parser.add_argument("--runs", type=Path, default=Path("runs"))
     parser.add_argument("--dry-run", action="store_true", help="Say what would be added; write nothing")
-    parser.add_argument("--check", type=Path, metavar="DIR", help="Only validate a published folder, its content hashes and its manifest")
-    parser.add_argument("--from-bundle", type=Path, metavar="OLD", help="Copy the published bundle OLD into --to byte for byte "
-                                                                      "(verifying every content hash) instead of publishing runs/")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", type=Path, metavar="DIR", help="Only validate a published folder, its content hashes and its manifest")
+    mode.add_argument("--from-bundle", type=Path, metavar="OLD", help="Copy the published bundle OLD into --to byte for byte "
+                                                                    "(verifying every content hash) instead of publishing runs/")
+    mode.add_argument("--import-from", type=Path, metavar="DIR",
+                      help="Add missing records from another format-3 bundle without replacing published records")
     parser.add_argument("--from-outputs", type=Path, help="With --from-bundle: where OLD's outputs are (default: next to OLD, like --outputs)")
     parser.add_argument("--submitter", help="Recorded in the manifest for the runs this call adds")
     parser.add_argument("--prune-corrections", action="store_true",
                         help="Let this publish remove corrections.json entries the registry no longer has "
                              "(default: they are kept, so an older checkout can't delete newer corrections)")
     args = parser.parse_args()
+
+    if args.from_outputs is not None and args.from_bundle is None:
+        parser.error("--from-outputs requires --from-bundle")
 
     if args.check:
         found = check_folder(args.check, args.outputs or default_outputs(args.check))
@@ -1075,9 +1088,9 @@ def main() -> None:
             print("Warnings (not errors):\n  " + "\n  ".join(warnings))
         sys.exit(1 if found else 0)
 
-    folder = args.to or next((d for d in DEFAULT_DIRS if d.parent.exists()), None)
+    folder = args.to or _default_publish_dir()
     if folder is None:
-        sys.exit("No data folder found; pass --to <portfolio>/_data/crucible (or set CRUCIBLE_PUBLISH_DIR).")
+        sys.exit("No data folder found; pass --to <dashboard>/bundle (or set CRUCIBLE_PUBLISH_DIR).")
     if args.from_bundle:
         if args.to is None:
             sys.exit("--from-bundle needs --to: the folder to copy into.")
@@ -1093,6 +1106,23 @@ def main() -> None:
             print(note)
         if report["errors"]:
             print("Problems:\n  " + "\n  ".join(report["errors"][:30]))
+            sys.exit(1)
+        return
+    if args.import_from:
+        imported = import_from(args.import_from, folder, args.outputs or default_outputs(folder), args.dry_run)
+        c = imported.counts
+        verb = "Would import" if args.dry_run else "Imported"
+        print(f"{verb} {c['runs']} runs, {c['scores']} scores, {c['status']} status entries, "
+              f"{c['catalogs']} catalogs, {c['outputs']} outputs from {args.import_from} into {folder}; "
+              f"{imported.identical} already there, {len(imported.conflicts)} conflicting (kept the published copy)")
+        if imported.duplicates:
+            print(f"Skipped {len(imported.duplicates)} runs already published under another month folder:\n  "
+                  + "\n  ".join(imported.duplicates[:10]))
+        if imported.conflicts:
+            print("Conflicting records (not imported, the published copy stays):\n  "
+                  + "\n  ".join(imported.conflicts[:10]))
+        if imported.errors:
+            print("Not imported (invalid):\n  " + "\n  ".join(imported.errors[:30]))
             sys.exit(1)
         return
     pub = publish(args.runs, folder, args.outputs or default_outputs(folder), args.dry_run, args.submitter,

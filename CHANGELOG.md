@@ -12,6 +12,12 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.18.1 (2026-12-01)
+
+### Fixed
+- Restore `crucible publish --import-from` and the default destination in the adjacent dashboard checkout.
+- Reject conflicting publish modes and flag `--from-outputs` when there is no `--from-bundle`.
+
 ## 3.18.0 (2026-12-01)
 
 ### Added

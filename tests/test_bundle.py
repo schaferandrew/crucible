@@ -288,3 +288,71 @@ def test_import_from_dry_run_writes_nothing(tmp_path):
     to = tmp_path / "site" / "bundle"
     import_from_dry = bundle.import_from(drives / "bundle", to, to / "outputs", dry_run=True)
     assert import_from_dry.counts["runs"] == 1 and not to.exists()
+
+
+def test_publish_cli_imports_missing_runs_and_scores(tmp_path):
+    import subprocess
+    import sys
+
+    source = tmp_path / "usb" / "bundle"
+    bundle.publish(_runs(source.parent, 1), source, source / "outputs")
+    destination = tmp_path / "dashboard" / "bundle"
+    command = [sys.executable, "-m", "crucible.cli", "publish", "--import-from", str(source),
+               "--to", str(destination)]
+    preview = subprocess.run([*command, "--dry-run"], check=True, capture_output=True, text=True)
+    assert "Would import 1 runs, 1 scores" in preview.stdout
+    assert not destination.exists()
+    result = subprocess.run(command, check=True, capture_output=True, text=True)
+    assert "Imported 1 runs, 1 scores" in result.stdout
+    assert bundle.check_folder(destination, destination / "outputs") == []
+    repeat = subprocess.run(command, check=True, capture_output=True, text=True)
+    assert "Imported 0 runs, 0 scores" in repeat.stdout
+
+
+def test_publish_cli_rejects_conflicting_modes(tmp_path):
+    import subprocess
+    import sys
+
+    command = [sys.executable, "-m", "crucible.cli", "publish"]
+    conflicts = (["--check", "bundle", "--import-from", "usb"],
+                 ["--from-bundle", "bundle", "--import-from", "usb"],
+                 ["--import-from", "usb", "--from-outputs", "outputs"])
+    for flags in conflicts:
+        result = subprocess.run([*command, *flags, "--to", str(tmp_path / "bundle")],
+                                capture_output=True, text=True)
+        assert result.returncode == 2
+        assert "not allowed with argument" in result.stderr or "requires --from-bundle" in result.stderr
+    assert not (tmp_path / "bundle").exists()
+
+
+def test_publish_cli_destination_precedence(tmp_path, monkeypatch):
+    import sys
+    from crucible import cli
+
+    dashboard = tmp_path / "crucible-dashboard" / "bundle"
+    legacy = tmp_path / "schaferandrew.github.io" / "_data" / "crucible"
+    legacy.parent.mkdir(parents=True)
+    monkeypatch.setattr(bundle, "__file__", str(tmp_path / "crucible" / "crucible" / "bundle.py"))
+    monkeypatch.delenv("CRUCIBLE_PUBLISH_DIR", raising=False)
+    source = tmp_path / "usb" / "bundle"
+    bundle.publish(_runs(source.parent, 1), source, source / "outputs")
+    command = ["crucible", "publish", "--import-from", str(source)]
+
+    monkeypatch.setattr(sys, "argv", command)
+    cli.main()
+    assert (legacy / "runs").is_dir()
+    dashboard.parent.mkdir()
+    monkeypatch.setattr(sys, "argv", command)
+    cli.main()
+    assert (dashboard / "runs").is_dir()
+
+    configured = tmp_path / "configured" / "bundle"
+    monkeypatch.setenv("CRUCIBLE_PUBLISH_DIR", str(configured))
+    monkeypatch.setattr(sys, "argv", command)
+    cli.main()
+    assert (configured / "runs").is_dir()
+
+    explicit = tmp_path / "explicit" / "bundle"
+    monkeypatch.setattr(sys, "argv", [*command, "--to", str(explicit)])
+    cli.main()
+    assert (explicit / "runs").is_dir()
