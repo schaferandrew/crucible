@@ -274,6 +274,7 @@ crucible publish                         # this machine's runs -> ../crucible-da
 crucible publish --dry-run               # what would be added
 crucible publish --to <folder>           # somewhere else (or set CRUCIBLE_PUBLISH_DIR)
 crucible publish --check <folder>        # validate a folder and recompute every run's content hash
+crucible publish --import-from <dir> --to <folder>  # add records another format-3 bundle has and this one lacks
 crucible export --format 2 --out <file>  # legacy single-file export
 crucible migrate --bundle <file> --to <folder>   # convert another machine's format-2 bundle into records
 crucible coverage [--suite v4] [--json]  # which suite tasks each model has finished, and the command for the rest
@@ -282,6 +283,12 @@ crucible coverage [--suite v4] [--json]  # which suite tasks each model has fini
 A model recorded under a bad name (no maker, a packager prefix, a quant tag in it) is fixed in
 `corrections.yaml`, never in the published run: `crucible publish` sends that file along, and
 `crucible publish --check` lists every published name that still needs an entry.
+
+A bundle made elsewhere — a removable drive's `crucible-results`, or one from another machine —
+is added with `crucible publish --import-from <dir> --to <folder>`, which follows the same rules:
+it copies only the records the destination lacks, validates each, keeps a record that's already
+published exactly as it is (a rescore or a metric added when it was published are not merged in),
+appends status entries, and imports a run's output only with that run. Running it twice adds nothing.
 
 The live [Crucible dashboard](https://www.schaferandrew.com/crucible-dashboard/) builds from its
 format-3 bundle. See the [publish-results skill](.claude/skills/publish-results/SKILL.md)

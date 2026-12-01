@@ -78,9 +78,11 @@ Docs-only PRs (README, AGENTS.md, `docs/`) need neither.
 ## Publishing results
 
 `crucible publish` adds this machine's runs, score and status records to the dashboard's
-`bundle/` folder in bundle format 3 ([docs/bundle-format.md](docs/bundle-format.md)). The Deploy
-workflow publishes the dashboard when a results PR merges into `crucible-dashboard/main`. See the
-`publish-results` skill for preview and deployment.
+`bundle/` folder in bundle format 3 ([docs/bundle-format.md](docs/bundle-format.md)). Runs that
+already exist elsewhere — another machine's, or a removable drive's bundle — come in with
+`crucible publish --import-from DIR --to <bundle>`, which only adds and never replaces a published
+record. The Deploy workflow publishes the dashboard when a results PR merges into
+`crucible-dashboard/main`. See the `publish-results` skill for preview and deployment.
 
 `crucible publish --to` also syncs runs to a removable drive's `crucible-results` bundle; see the
 `sync-runs-usb` skill. On macOS, the publish itself can leave AppleDouble `._*` sidecars in the

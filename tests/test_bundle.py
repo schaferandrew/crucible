@@ -42,13 +42,13 @@ def test_hidden_test_scoring_and_contract_cap(tmp_path):
 # Format 3: crucible publish
 # --------------------------------------------------------------------------
 
-def _runs(tmp_path, n=2):
+def _runs(tmp_path, n=2, uuid_prefix="00000000-0000-4000-8000-00000000000"):
     from crucible import runrecord, workspace
     from tests.records import run_meta, write_run
     p = workspace.load_task("capitals-not-largest-city")
     runs = tmp_path / "runs"
     for i in range(n):
-        meta = run_meta(p["id"], p["version"], p["rubric_version"], run_uuid=f"00000000-0000-4000-8000-00000000000{i}",
+        meta = run_meta(p["id"], p["version"], p["rubric_version"], run_uuid=f"{uuid_prefix}{i}",
                         run_path=f"lmstudio_m/{p['id']}/2026010{i}_000000")
         run_dir = write_run(runs / meta["run_path"], meta, "Australia: Canberra ✅ 🎉")
         legacy = {"scorer": {"type": "checks"}, "rubric_version": p["rubric_version"], "scores": {"_overall": 6.0},
@@ -218,3 +218,69 @@ def test_publish_skips_runs_through_a_harness_their_mode_does_not_use(tmp_path):
     assert "not opencode" in pub.skipped[0] and "not pool" in pub.skipped[1]
     # Skipped, not deleted: the runs are still there to rescore or publish once they can count
     assert len(runrecord.run_dirs(runs)) == 3
+
+
+# --------------------------------------------------------------------------
+# Format 3: crucible publish --import-from (USB → dashboard)
+# --------------------------------------------------------------------------
+
+def test_import_from_copies_only_what_is_missing_and_never_overwrites(tmp_path):
+    import json
+    drives = tmp_path / "usb"
+    # The USB bundle has two runs; the dashboard already published the first of them
+    bundle.publish(_runs(drives, 2), drives / "bundle", drives / "bundle" / "outputs")
+    to, outputs = tmp_path / "site" / "bundle", tmp_path / "site" / "bundle" / "outputs"
+    bundle.publish(_runs(tmp_path, 1), to, outputs)
+    # A rescore in the source is newer bytes at a path the dashboard already has: kept, not copied
+    scores = sorted((drives / "bundle" / "scores" / "2026-01").iterdir())
+    shared_score = next(s for s in scores if s.stem.startswith("00000000-0000-4000-8000-000000000000"))
+    newer = json.loads(shared_score.read_text())
+    newer["crucible_version"] = "9.9.9"
+    shared_score.write_text(json.dumps(newer))
+    published_before = (to / "scores" / "2026-01" / shared_score.name).read_bytes()
+
+    first = bundle.import_from(drives / "bundle", to, outputs)
+    assert first.errors == [] and first.counts["invalid"] == 0
+    assert (first.counts["runs"], first.counts["scores"], first.counts["outputs"]) == (1, 1, 1)
+    # The dashboard's already-published score record is untouched
+    assert (to / "scores" / "2026-01" / shared_score.name).read_bytes() == published_before
+    assert any(shared_score.name in c for c in first.conflicts)
+    assert bundle.check_folder(to, outputs) == []
+    # Nothing left to add
+    second = bundle.import_from(drives / "bundle", to, outputs)
+    assert second.counts == {"runs": 0, "scores": 0, "status": 0, "catalogs": 0, "outputs": 0, "invalid": 0}
+    assert bundle.check_folder(to, outputs) == []
+
+
+def test_import_from_appends_status_entries_and_skips_orphan_outputs(tmp_path):
+    import json
+    from crucible import runrecord
+    drives = tmp_path / "usb"
+    bundle.publish(_runs(drives, 1), drives / "bundle", drives / "bundle" / "outputs")
+    (run_dir,) = runrecord.run_dirs(drives / "runs")
+    uuid = runrecord.read(run_dir)["run_uuid"]
+    runrecord.add_status(run_dir, uuid, invalid={"reason": "one"})
+    bundle.publish(_runs(drives, 1), drives / "bundle", drives / "bundle" / "outputs")
+    to, outputs = tmp_path / "site" / "bundle", tmp_path / "site" / "bundle" / "outputs"
+    to.mkdir(parents=True)
+    (to / "status").mkdir()
+    (to / "status" / f"{uuid}.json").write_text(json.dumps([{"reason": "one"}], indent=1) + "\n")
+    # An output nothing references is never read, so it isn't copied
+    (drives / "bundle" / "outputs" / "00000000-0000-4000-8000-00000000dead.txt").write_text("stray")
+    imp = bundle.import_from(drives / "bundle", to, outputs)
+    assert imp.errors == [] and imp.counts["status"] == 0  # identical already
+    assert not (outputs / "00000000-0000-4000-8000-00000000dead.txt").exists()
+
+
+def test_import_from_refuses_a_folder_that_is_not_a_bundle(tmp_path):
+    import pytest
+    with pytest.raises(SystemExit, match="isn't a format-3 bundle"):
+        bundle.import_from(tmp_path, tmp_path / "to", tmp_path / "out")
+
+
+def test_import_from_dry_run_writes_nothing(tmp_path):
+    drives = tmp_path / "usb"
+    bundle.publish(_runs(drives, 1), drives / "bundle", drives / "bundle" / "outputs")
+    to = tmp_path / "site" / "bundle"
+    import_from_dry = bundle.import_from(drives / "bundle", to, to / "outputs", dry_run=True)
+    assert import_from_dry.counts["runs"] == 1 and not to.exists()
