@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from crucible import (bundle, checks, coverage, exporter, graders, judge, migrate, registry_suggest, reporter, runner, runrecord, scorer, sitedata, submit, suites,
+from crucible import (bundle, checks, corrections, coverage, exporter, graders, judge, migrate, registry_suggest, reporter, runner, runrecord, scorer, sitedata, submit, suites,
                       tasks, versioning)
 
 
@@ -38,6 +38,7 @@ Commands:
   suite    List, verify, cut or patch suites (which tasks are scored, at which versions)
   publish  Add this machine's results to the dashboard's data folder (bundle format 3, validated)
   submit   Package selected local runs into a ZIP for a dashboard submission
+  corrections Add, check or aggregate correction fragments (one timestamped file each)
   registry Suggest registry entries for published runs with gaps
   site-data Turn the published bundle into the dashboard's static JSON
   export   Write the old single-file bundle (--format 2) the dashboard reads until it switches
@@ -76,7 +77,7 @@ COMMANDS = {
     "run": runner.main, "score": scorer.main, "report": reporter.main,
     "judge": judge.main, "versions": versioning.main, "export": exporter.main, "publish": bundle.main, "checks": checks.main,
     "grader": graders.main, "task": tasks.main, "suite": suites.main, "migrate": migrate.main,
-    "submit": submit.main, "site-data": sitedata.main, "registry": registry_suggest.main, "status": runrecord.status_main, "coverage": coverage.main,
+    "submit": submit.main, "site-data": sitedata.main, "corrections": corrections.main, "registry": registry_suggest.main, "status": runrecord.status_main, "coverage": coverage.main,
 }
 
 

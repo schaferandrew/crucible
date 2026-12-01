@@ -207,11 +207,29 @@ only when exactly one artifact of that model ran on that hardware and harness); 
 New runs fill a missing `model.origin.maker` from the registry when it knows the base (a run record
 change that stays inside format 3; `origin.source` ends in `registry`).
 
-### Corrections (generated)
+### Corrections
 
-The legacy page reads `corrections.json`. Dashboard bundles with a `corrections/` folder generate
-it from correction fragments. For older bundles without fragments, publish appends missing entries
-from `corrections.yaml` while preserving the existing entries.
+Runs are never edited, so a model field recorded badly stays that way in its run record. How to read it
+is **one timestamped file per correction** in the bundle:
+
+```
+<to>/corrections/2026-12-01T061000Z-lfm3-omni-2b-q8_0.json
+{"record": "correction", "format_version": 1, "at": "2026-12-01T06:10:00Z", "by": "duskfall",
+ "note": "why this upload exists",
+ "models": [{"base": "lfm3-omni-2b@q8_0", "to_base": "liquid/lfm3-omni-2b", "maker": "liquid",
+             "reason": "LM Studio key with the quant tag; artifact LiquidAI/LFM3-Omni-2B-GGUF"}],
+ "publishers": [{"from": "LiquidAI", "to": "liquid"}]}
+```
+
+One file per upload means machines never write the same bytes, so nothing needs merging or locking, and
+a bad fragment can be fixed by uploading a newer one instead of rewriting history.
+
+`corrections.json` is **generated at build time** from those fragments (`crucible corrections
+aggregate`, or the dashboard's build step): fragments are folded oldest-first, so for the same
+`model.base` — or the same recorded publisher spelling — **the most recent fragment wins**, and
+everything else accumulates. Nothing is deleted; an older fragment still documents how a value was
+recorded. `crucible corrections check` validates every fragment first, and `crucible corrections add`
+writes one with the timestamp in both the name and the record.
 
 ```json
 {"record": "corrections", "format_version": 3,
@@ -220,12 +238,16 @@ from `corrections.yaml` while preserving the existing entries.
  "publishers": [{"from": "Qwen", "to": "qwen"}]}
 ```
 
-The page applies it once, as it reads the runs: a run whose `model.base` equals an entry's `base` is
-read as `to_base` (in `variant_key` too); the entry's `maker` and `publisher` fill only fields the
-run left empty; a `publishers` entry maps a recorded spelling. The page also fills an empty `format`
-from a quant name only one format uses (`Q4_K_M`, `IQ3_XS`: gguf; `4bit`: mlx). It keeps what was
-recorded and shows it in the run detail. Add an entry only when the answer is known; never guess a
-maker, and never merge two models nothing recorded says are the same.
+The page applies that file once, as it reads the runs: a run whose `model.base` equals an entry's `base`
+is read as `to_base` (in `variant_key` too); the entry's `maker` and `publisher` fill only fields the
+run left empty; a `publishers` entry maps a recorded spelling. A site that resolves identity from a
+registry (docs/registry in the dashboard) also folds the same fragments into `registry/models.json`
+aliases, which is what it reads. It keeps what was recorded and shows it in the run detail. Add an
+entry only when the answer is known; never guess a maker, and never merge two models nothing recorded
+says are the same.
+
+Older bundles without fragments still get missing compatibility entries appended from
+`corrections.yaml` when published.
 
 ## The catalog
 
