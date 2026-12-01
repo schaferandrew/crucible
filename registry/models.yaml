@@ -69,6 +69,14 @@ models:
         reason: >-
           Ollama's lfm2.5:24b is Liquid AI's LFM2.5-24B-A2B (LiquidAI/LFM2.5-24B-A2B); not the older
           LFM2-24B-A2B (liquid/lfm2-24b-a2b, Ollama lfm2:24b-a2b)
+  - id: liquid/lfm3-omni-2b
+    maker: liquid
+    aliases:
+      - base: lfm3-omni-2b@q8_0
+        legacy_to_base: liquid/lfm3-omni-2b
+        reason: >-
+          LM Studio key with the quant tag; Liquid AI's LFM3 Omni 2B (artifact
+          LiquidAI/LFM3-Omni-2B-GGUF, params 2B, Q8_0)
   - id: meta/muse-glimmer
     maker: meta
     aliases:
@@ -138,6 +146,15 @@ models:
         reason: local key without the maker; the same model as the poolside/laguna-xs-2.1 cloud runs
   - id: prism-ml/bonsai-27b
     maker: prism-ml
+  - id: prism-ml/ternary-bonsai-2.5-27b
+    maker: prism-ml
+    aliases:
+      - base: ternary-bonsai-2.5-27b
+        legacy_to_base: prism-ml/ternary-bonsai-2.5-27b
+        reason: >-
+          local key without the maker; Prism ML's Ternary Bonsai 2.5 27B (artifact
+          prism-ml/Ternary-Bonsai-2.5-27B-GGUF). Kept apart from prism-ml/bonsai-27b: nothing recorded
+          says they are the same model
   - id: qwen/qwen2.5-0.5b-instruct
     maker: qwen
     aliases:

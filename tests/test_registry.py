@@ -324,13 +324,21 @@ def test_energy_cost_rules():
 # corrections.json is generated from the registry
 # --------------------------------------------------------------------------
 
-def test_generated_corrections_match_the_old_corrections_yaml():
+def test_generated_corrections_keep_every_legacy_entry():
+    """Every correction the old corrections.yaml carried is still generated from the registry.
+
+    The registry may hold more: models added here afterwards (an alias with `legacy_to_base`) are
+    generated into corrections.json too, so this checks the legacy set is contained, not equal.
+    """
     legacy = yaml.safe_load((Path(__file__).parent / "fixtures" / "corrections.legacy.yaml").read_text(encoding="utf-8"))
     made = bundle.corrections(REG)
     assert made["record"] == "corrections" and made["format_version"] == 3
-    key = lambda m: m["base"]
-    assert sorted(made["models"], key=key) == sorted(legacy["models"], key=key)
-    assert sorted(made["publishers"], key=lambda p: p["from"]) == sorted(legacy["publishers"], key=lambda p: p["from"])
+    by_base = {m["base"]: m for m in made["models"]}
+    for entry in legacy["models"]:
+        assert by_base.get(entry["base"]) == entry, entry["base"]
+    legacy_publishers = {p["from"]: p for p in made["publishers"]}
+    for entry in legacy["publishers"]:
+        assert legacy_publishers.get(entry["from"]) == entry, entry["from"]
     assert bundle.record_problems("corrections", made) == []
 
 
