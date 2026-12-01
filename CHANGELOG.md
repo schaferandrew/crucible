@@ -12,6 +12,15 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.10.4 (2026-12-01)
+
+### Fixed
+- A publish no longer removes entries from `corrections.json` that its checkout's registry doesn't have.
+  With one dashboard bundle written from several machines, a machine on an older registry could shrink the
+  file and un-normalize the runs the newer entries covered. Corrections from the registry are still written
+  whole, but an entry already published is kept (and the publish says so) unless `--prune-corrections` asks
+  for the removal.
+
 ## 3.10.3 (2026-12-01)
 
 ### Fixed
