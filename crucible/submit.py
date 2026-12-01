@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
+from collections import defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -66,41 +69,107 @@ def package(run_dirs: list[Path], output: Path) -> int:
         return publisher.counts["runs"]
 
 
+def batch_records(runs_dir: Path) -> Iterator[tuple[Path, dict, dict]]:
+    for path in runrecord.run_dirs(runs_dir):
+        record = runrecord.read_json(path / "meta.json")
+        if not isinstance(record, dict) or record.get("record") != "run":
+            continue
+        local = record.get("local")
+        batch = local.get("batch") if isinstance(local, dict) else None
+        if isinstance(batch, dict) and isinstance(batch.get("id"), str) and UUID.fullmatch(batch["id"]):
+            yield path, batch, record
+
+
+def planned_count(records: list[tuple[Path, dict, dict]]) -> int | None:
+    counts = [batch.get("planned") for _, batch, _ in records]
+    if any(type(count) is not int or count < len(records) for count in counts):
+        return None
+    return counts[0] if len(set(counts)) == 1 else None
+
+
 def select_batch(runs_dir: Path, batch_id: str) -> tuple[list[Path], int]:
     if not UUID.fullmatch(batch_id):
         raise ValueError("Provide a batch UUID printed by crucible run.")
-    paths = []
-    planned_counts = set()
-    for path in runrecord.run_dirs(runs_dir):
-        local = runrecord.read(path).get("local")
-        batch = local.get("batch") if isinstance(local, dict) else None
-        if not isinstance(batch, dict) or batch.get("id") != batch_id:
-            continue
-        planned = batch.get("planned")
-        if type(planned) is not int or planned < 1:
-            raise ValueError(f"Invalid batch metadata in {path}.")
-        paths.append(path)
-        planned_counts.add(planned)
-    if not paths:
+    records = [entry for entry in batch_records(runs_dir) if entry[1]["id"] == batch_id]
+    if not records:
         raise ValueError(f"No task runs for batch {batch_id} in {runs_dir}.")
-    if len(planned_counts) != 1 or len(paths) > max(planned_counts):
+    planned = planned_count(records)
+    if planned is None:
         raise ValueError(f"Inconsistent batch metadata for batch {batch_id}.")
-    return paths, planned_counts.pop()
+    return [path for path, _, _ in records], planned
+
+
+def list_batches(runs_dir: Path) -> list[dict]:
+    """Summarize local batches newest first, including partially recorded batches."""
+    groups = defaultdict(list)
+    for entry in batch_records(runs_dir):
+        groups[entry[1]["id"]].append(entry)
+
+    summaries = []
+    for batch_id, records in groups.items():
+        models, tasks, harnesses, reasoning = set(), set(), set(), set()
+        starts, latest = [], []
+        for _, _, record in records:
+            model, task, harness = (record.get(key) or {} for key in ("model", "task", "harness"))
+            models.add(model.get("id") or model.get("base") or "unrecorded")
+            tasks.add(task.get("id") or "unrecorded")
+            harnesses.add(harness.get("id") or "unrecorded")
+            reasoning.add((model.get("reasoning") or {}).get("requested") or "default")
+            if isinstance(record.get("started_at"), str):
+                starts.append(record["started_at"])
+            timestamp = record.get("ended_at") or record.get("started_at")
+            if isinstance(timestamp, str):
+                latest.append(timestamp)
+
+        planned = planned_count(records)
+        summaries.append({
+            "id": batch_id,
+            "models": sorted(models),
+            "harnesses": sorted(harnesses),
+            "reasoning": sorted(reasoning),
+            "task_ids": sorted(tasks),
+            "recorded": len(records),
+            "planned": planned,
+            "started_at": min(starts, default=None),
+            "last_run_at": max(latest, default=None),
+        })
+
+    return sorted(summaries, key=lambda summary: (summary["last_run_at"] or "", summary["id"]), reverse=True)
+
+
+def print_batches(batches: list[dict], runs_dir: Path, as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(batches, indent=2))
+    elif not batches:
+        print(f"No recorded batches in {runs_dir}.")
+    else:
+        for batch in batches:
+            count = f"{batch['recorded']}/{batch['planned'] or '?'} task runs"
+            started = batch["started_at"] or "start time unrecorded"
+            print(f"{batch['id']}  {', '.join(batch['models'])}  {count}  {started}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="crucible submit", description=__doc__)
     selector = parser.add_mutually_exclusive_group(required=True)
     selector.add_argument("--batch", help="Batch UUID printed by crucible run.")
+    selector.add_argument("--list-batches", action="store_true", help="List local batches and their task coverage.")
     selector.add_argument("--run", type=Path, action="append",
                           help="Local run directory containing meta.json. Repeat to select individual runs.")
     selector.add_argument("--from-directory", type=Path,
                           help="Include every task run under a dedicated crucible run --output directory.")
-    parser.add_argument("--runs", type=Path, help="Root to look in for --batch (default: runs).")
+    parser.add_argument("--runs", type=Path, help="Root for batch selection or listing (default: runs).")
+    parser.add_argument("--json", action="store_true", help="Print machine-readable output with --list-batches.")
     parser.add_argument("--output", type=Path, default=Path("crucible-results.zip"))
     args = parser.parse_args()
-    if args.runs and not args.batch:
-        parser.error("--runs requires --batch")
+    if args.runs and not (args.batch or args.list_batches):
+        parser.error("--runs requires --batch or --list-batches")
+    if args.json and not args.list_batches:
+        parser.error("--json requires --list-batches")
+    if args.list_batches:
+        runs_dir = args.runs or Path("runs")
+        print_batches(list_batches(runs_dir), runs_dir, args.json)
+        return
     try:
         if args.batch:
             paths, planned = select_batch(args.runs or Path("runs"), args.batch)

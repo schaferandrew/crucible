@@ -35,7 +35,7 @@ def test_batch_packages_only_the_runs_from_one_invocation(tmp_path, monkeypatch,
     from crucible import plan, runner, runrecord
 
     batch_id = "11000000-0000-4000-8000-000000000001"
-    tasks = ["capitals-not-largest-city", "proofread-custom"]
+    tasks = ["capitals-not-largest-city", "proofread-customer-email"]
     sweep = plan.Plan("lmstudio/m", steps=[plan.Step(task, "chat", "writing", "spark", "direct", 60)
                                           for task in tasks])
     runs = tmp_path / "sweep"
@@ -71,3 +71,40 @@ def test_batch_packages_only_the_runs_from_one_invocation(tmp_path, monkeypatch,
     runrecord.write_json(meta_path, meta)
     paths, planned = submit.select_batch(runs, batch_id)
     assert len(paths) == 1 and planned == 2
+
+
+def test_list_batches_shows_recent_model_and_coverage_without_packaging(tmp_path, monkeypatch, capsys):
+    older = "11000000-0000-4000-8000-000000000001"
+    newer = "11000000-0000-4000-8000-000000000002"
+    runs = tmp_path / "custom-runs"
+    task = "capitals-not-largest-city"
+    model = "lmstudio/example"
+
+    def save(name, batch, planned, date):
+        meta = run_meta(task, model=model)
+        meta["started_at"] = date + "T12:00:00+00:00"
+        meta["ended_at"] = date + "T12:01:00+00:00"
+        if batch is not None:
+            meta["local"]["batch"] = {"id": batch, "planned": planned}
+        write_run(runs / "example" / task / name, meta)
+
+    save("complete", older, 1, "2026-11-25")
+    save("partial", newer, 3, "2026-11-26")
+    save("pre-batch", None, None, "2026-11-27")
+    malformed = runs / "example" / task / "malformed"
+    malformed.mkdir()
+    (malformed / "meta.json").write_text("[1]")
+
+    archive = tmp_path / "unwritten.zip"
+    monkeypatch.setattr("sys.argv", ["submit", "--list-batches", "--json", "--runs", str(runs),
+                                     "--output", str(archive)])
+    submit.main()
+    batches = json.loads(capsys.readouterr().out)
+    assert [batch["id"] for batch in batches] == [newer, older]
+    assert batches[0] == {
+        "id": newer, "models": [model], "harnesses": ["direct"], "reasoning": ["default"],
+        "task_ids": [task], "recorded": 1, "planned": 3, "started_at": "2026-11-26T12:00:00+00:00",
+        "last_run_at": "2026-11-26T12:01:00+00:00",
+    }
+    assert batches[1]["recorded"] == batches[1]["planned"] == 1
+    assert not archive.exists()

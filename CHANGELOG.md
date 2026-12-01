@@ -16,6 +16,7 @@ here ([docs/versioning.md](docs/versioning.md)).
 
 ### Added
 - `crucible run` records a batch ID for each invocation. Use `crucible submit --batch ID` to package its task runs in a single ZIP for the dashboard.
+- `crucible submit --list-batches` shows recent local batches and their task coverage so the submission skill can find the right one.
 - `crucible submit` also accepts individual run folders or a dedicated results directory.
 
 ## 3.15.0 (2026-11-30)

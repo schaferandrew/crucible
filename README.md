@@ -271,13 +271,15 @@ An exact match earns full points, and the penalty grows with the distance: a gra
 task runs together and attach the ZIP to the public results form:
 
 ```sh
+crucible submit --list-batches  # find a batch by model, task count, and time
 crucible submit --batch BATCH_ID
 ```
 
 If the original command used `--output DIR`, pass `--runs DIR` to find the batch. The packager reports
 how many scheduled task runs it found, including when a run was interrupted. Each invocation has
 its own batch ID, including when starting again with `--skip-done`. For older results stored in one
-dedicated output directory, use `crucible submit --from-directory DIR`.
+dedicated output directory, use `crucible submit --from-directory DIR`. The `submit-results` skill
+can find the batch, build its ZIP, and follow the GitHub issue to its review PR.
 
 ### Publishing results
 
