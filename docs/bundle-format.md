@@ -24,6 +24,7 @@ folder when checked explicitly.
 
 ```
 crucible publish [--to <dashboard>/bundle] [--outputs DIR] [--runs runs] [--dry-run]
+crucible publish --import-from DIR [--to <dashboard>/bundle] [--outputs DIR] [--dry-run]
 ```
 
 1. Reads the run UUIDs and score records already in the folder (the file names).
@@ -38,6 +39,16 @@ crucible publish [--to <dashboard>/bundle] [--outputs DIR] [--runs runs] [--dry-
 
 Publishing twice writes nothing. Nothing published is deleted or rewritten: to take a run out,
 add a status record (`crucible status <run> --withdrawn REASON`) and publish.
+
+**Importing another bundle.** Results that reached the dashboard some other way (a removable drive's
+`crucible-results`, or a bundle made on another machine) are added with
+`crucible publish --import-from DIR --to <dashboard>/bundle`, which is the carry-across of the same
+rules: it copies the records the destination is missing and nothing else, validating each against its
+schema. A record already there is never replaced, even when the source has different bytes (a rescore,
+or a metric added when it was published); status files have the source's extra entries appended, since
+they're append-only; and a run's output is copied only with that run, so every imported run still
+matches its content hash. `corrections.json` isn't imported — publish it from `corrections.yaml`.
+Running the import twice adds nothing.
 
 **Content hash.** `provenance.content_hash` is SHA-256 over the canonical JSON (sorted keys,
 compact) of the run record without `provenance`, a zero byte, and the output text.

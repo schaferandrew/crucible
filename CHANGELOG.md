@@ -12,6 +12,16 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.14.0 (2026-11-30)
+
+### Added
+- `crucible publish --import-from DIR` copies the records a format-3 bundle is missing from another one (a
+  removable drive's `crucible-results`, or a bundle made on another machine). It only ever adds: a record
+  already published stays as it is, even when the source has different bytes (a rescore or a metric added
+  when it was published), status records have their extra entries appended, and every copy is validated
+  against its schema first. An output is imported only with the run whose content hash covers it, so
+  `crucible publish --check` stays clean. Importing twice adds nothing.
+
 ## 3.13.0 (2026-11-24)
 
 ### Changed
