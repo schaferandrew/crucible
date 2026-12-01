@@ -12,7 +12,8 @@ bundle/
   runs/2026-10/<run_uuid>.json                   one per run, never edited
   scores/2026-10/<run_uuid>.r<n>.<method>.json   one per run × rubric version × method
   status/<run_uuid>.json                         status records, only appended to
-  corrections.json                               reviewed fixes for badly recorded model fields
+  corrections.json                               model fields the page reads differently, owned by the
+                                                 published bundle: entries are only appended
   outputs/<run_uuid>.txt                        full model output
 ```
 
@@ -34,7 +35,9 @@ crucible publish --import-from DIR [--to <dashboard>/bundle] [--outputs DIR] [--
    records.
 4. Writes a catalog for every suite that has none, and rewrites the latest suite's catalog when it
    changed (task names, summaries, provisional tasks). A past suite's catalog never changes.
-5. Writes `corrections.json` from the repo's `corrections.yaml` when it changed (below).
+5. Appends to `corrections.json` any entry `corrections.yaml` has that the bundle lacks. The published
+   file belongs to the bundle (the dashboard adds entries there), so nothing already in it is
+   rewritten or removed (below).
 6. Validates every file before writing it, and prints what it added.
 
 Publishing twice writes nothing. Nothing published is deleted or rewritten: to take a run out,
@@ -47,7 +50,8 @@ rules: it copies the records the destination is missing and nothing else, valida
 schema. A record already there is never replaced, even when the source has different bytes (a rescore,
 or a metric added when it was published); status files have the source's extra entries appended, since
 they're append-only; and a run's output is copied only with that run, so every imported run still
-matches its content hash. `corrections.json` isn't imported — publish it from `corrections.yaml`.
+matches its content hash. `corrections.json` isn't imported: it belongs to the destination bundle, so
+an import leaves it alone (a publish appends from `corrections.yaml` instead).
 Running the import twice adds nothing.
 
 **Content hash.** `provenance.content_hash` is SHA-256 over the canonical JSON (sorted keys,
@@ -65,8 +69,15 @@ OpenRouter `~` or `:free`, no maker) and that `corrections.json` doesn't fix.
 ## Corrections
 
 Runs are never edited, so a model field recorded badly stays that way in its run record.
-`corrections.yaml` (the Crucible repo's root) is the reviewed list of how to read them, and
-`crucible publish` writes it whole as `corrections.json`:
+`corrections.json` in the bundle is the list of how to read them, and **the published bundle owns it**:
+one it's live, entries are added in the dashboard, where the results are edited. `corrections.yaml`
+(the Crucible repo's root) is only what seeds a bundle that has none.
+
+So `crucible publish` never rewrites the file. It appends the entries `corrections.yaml` has and the
+bundle lacks, identified by a model's `base` and a publisher mapping's `from`, and leaves every entry
+already there exactly as published — including entries only the bundle has. `crucible publish
+--check` warns about entries this checkout has that the bundle lacks, so a gap is visible without
+publishing. `--import-from` doesn't touch the file at all.
 
 ```json
 {"record": "corrections", "format_version": 3,

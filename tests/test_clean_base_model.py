@@ -113,3 +113,62 @@ def test_skip_done_reads_the_resolved_level_not_its_source(monkeypatch):
     monkeypatch.setattr(environment, "inference", lambda model, device=False: {"variants": None})
     monkeypatch.setattr(environment, "reasoning_resolved", lambda model, requested: ("high", "server"))
     assert plan.current_variant("lmstudio/meta/muse", "default")["reasoning"] == "high"
+
+
+def test_publish_appends_corrections_and_keeps_the_bundles_own(tmp_path):
+    """corrections.json belongs to the published bundle: publish adds what's missing, deletes nothing."""
+    import json
+    to = tmp_path / "_data" / "crucible"
+    to.mkdir(parents=True)
+    owned = {"record": "corrections", "format_version": 3,
+             "models": [{"base": "only-on-the-dashboard", "to_base": "dash/only", "maker": "dash",
+                         "reason": "added where the site is edited"}],
+             "publishers": []}
+    (to / "corrections.json").write_text(json.dumps(owned))
+    pub = bundle.Publisher(to, tmp_path / "out")
+    pub.add_corrections()
+    written = json.loads((to / "corrections.json").read_text())
+    bases = [m["base"] for m in written["models"]]
+    assert bases[0] == "only-on-the-dashboard"                    # the bundle's entry survives, first
+    assert "granite-4.2-3b-mlx@4bit" in bases                     # and the checkout's are appended
+    assert pub.counts["corrections"] == 1 and len(pub.added_corrections) >= 10
+    # Nothing left to add: a second publish writes nothing
+    pub.add_corrections()
+    assert pub.counts["corrections"] == 1
+    assert bundle.record_problems("corrections", written) == []
+
+
+def test_publish_adds_a_correction_only_the_checkout_knows(tmp_path):
+    import json
+    to = tmp_path / "_data" / "crucible"
+    to.mkdir(parents=True)
+    (to / "corrections.json").write_text(json.dumps(
+        {"record": "corrections", "format_version": 3, "models": [], "publishers": []}))
+    pub = bundle.Publisher(to, tmp_path / "out")
+    pub.add_corrections()
+    bases = [m["base"] for m in json.loads((to / "corrections.json").read_text())["models"]]
+    assert set(bases) == {m["base"] for m in bundle.corrections()["models"]}
+
+
+def test_check_reports_corrections_the_bundle_lacks_but_not_the_reverse(tmp_path):
+    import json
+    to = tmp_path / "bundle"
+    (to / "status").mkdir(parents=True)
+    # A bundle with no corrections at all: every entry this checkout has is a gap
+    warnings = bundle.corrections_gap_warnings(to)
+    assert len(warnings) == 1 and "lacks" in warnings[0]
+    # The dashboard's own extra entries are not a gap
+    data = bundle.corrections()
+    data["models"].append({"base": "dashboard-only", "to_base": "dash/only", "maker": "dash", "reason": "x"})
+    (to / "corrections.json").write_text(json.dumps(data))
+    assert bundle.corrections_gap_warnings(to) == []
+
+
+def test_publish_leaves_an_unreadable_corrections_file_alone(tmp_path):
+    to = tmp_path / "_data" / "crucible"
+    to.mkdir(parents=True)
+    (to / "corrections.json").write_text("{not json")
+    pub = bundle.Publisher(to, tmp_path / "out")
+    pub.add_corrections()
+    assert pub.counts["invalid"] == 1 and pub.counts["corrections"] == 0
+    assert (to / "corrections.json").read_text() == "{not json"
