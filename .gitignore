@@ -14,5 +14,13 @@ build/
 .poolside/
 runs-archive/
 
+# A published results bundle (format 3) written into this checkout: never source
+/catalog/
+/outputs/
+/scores/
+/status/
+/corrections.json
+/bundle/
+
 # The results bundle schema is source, not a run result
 !crucible/schemas/results.schema.json
