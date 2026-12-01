@@ -12,6 +12,15 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.17.0 (2026-12-01)
+
+### Added
+- `crucible corrections add` writes one timestamped correction fragment (`<bundle>/corrections/<at>-<base>.json`)
+  instead of editing a shared list, so several machines can upload corrections without ever writing the same
+  bytes. `crucible corrections check` validates every fragment, and `crucible corrections aggregate` folds them
+  into `corrections.json` with the newest fragment winning per `model.base` (or recorded publisher spelling).
+  Nothing is deleted: an older fragment still documents how a value was recorded.
+
 ## 3.16.0 (2026-11-30)
 
 ### Added
