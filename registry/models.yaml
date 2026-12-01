@@ -12,6 +12,8 @@
 models:
   - id: allenai/olmo-3-32b-think
     maker: allenai
+  - id: allenai/olmocr-2-7b
+    maker: allenai
   - id: anthropic/claude-opus-5.5
     maker: anthropic
   - id: anthropic/claude-sonnet-5.5
@@ -58,6 +60,11 @@ models:
     aliases:
       - base: granite-4.2-3b-mlx@4bit
         reason: LM Studio key with the format and quant tags; IBM's Granite 4.2 3B (ibm-granite/granite-4.2-3b)
+      - base: granite-4.2-3b
+        legacy_to_base: ibm-granite/granite-4.2-3b
+        reason: >-
+          local key without the maker; the same IBM Granite 4.2 3B as the mlx@4bit entry, recorded
+          before the key carried its format and quant tags
   - id: liquid/lfm2-1.2b
     maker: liquid
   - id: liquid/lfm2-24b-a2b
@@ -87,12 +94,22 @@ models:
           meta-models/Muse-Glimmer-30B), recorded under the packager's namespace
   - id: mistralai/ministral-3-14b-reasoning
     maker: mistralai
+  - id: mistralai/devstral-small-2-2512
+    maker: mistralai
   - id: moonshotai/kimi-k2.6
     maker: moonshotai
   - id: nvidia/nemotron-3-nano-4b
     maker: nvidia
   - id: nvidia/nemotron-3-nano-omni
     maker: nvidia
+  - id: nvidia/nemotron-3.5-lightning-30b-a3b
+    maker: nvidia
+    aliases:
+      - base: nvidia-nemotron-3.5-lightning-30b-a3b
+        legacy_to_base: nvidia/nemotron-3.5-lightning-30b-a3b
+        reason: >-
+          local unsloth key without the maker; NVIDIA Nemotron 3.5 Lightning 30B A3B, recorded with
+          dashes instead of the maker slash
   - id: nvidia/nemotron-3-ultra-550b-a55b
     maker: nvidia
     aliases:
@@ -196,6 +213,8 @@ models:
     maker: qwen
   - id: recursivesi/flint
     maker: recursivesi
+  - id: thinkingmachines/inkling-2-mini
+    maker: thinkingmachines
   - id: z-ai/glm-5.3-flash
     maker: z-ai
   - id: zai-org/glm-4.7-flash
