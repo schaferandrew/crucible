@@ -307,10 +307,14 @@ class Publisher:
     """Adds records to a bundle folder, never rewriting one already there (rules: crucible/manifest.py)."""
 
     def __init__(self, to: Path, outputs: Path, dry_run: bool = False, submitter: str | None = None,
-                 skip_known: bool = False):
+                 skip_known: bool = False, prune_corrections: bool = False):
         # skip_known: a run whose uuid is already published is left alone even when this copy hashes
         # differently, instead of rejected (`crucible migrate --bundle` converting an old bundle)
         self.to, self.outputs, self.dry_run, self.submitter, self.skip_known = to, outputs, dry_run, submitter, skip_known
+        # prune_corrections: let a publish drop corrections entries this checkout's registry no longer has.
+        # Off by default, so a machine on an older checkout can add corrections but never delete newer ones.
+        self.prune_corrections = prune_corrections
+        self.kept_corrections: list[str] = []
         self.counts = {"runs": 0, "scores": 0, "status": 0, "catalogs": 0, "corrections": 0, "registry": 0, "outputs": 0, "invalid": 0}
         self.errors: list[str] = []
         self.skipped: list[str] = []
@@ -387,9 +391,17 @@ class Publisher:
                     self.counts["catalogs"] += 1
 
     def add_corrections(self, reg: registry.Registry | None = None) -> None:
-        """Rewritten whole, like the registry: it's reviewed data generated from it, never a run."""
+        """Generated from the registry, but never shrinking what is already published.
+
+        With one dashboard bundle written by several machines, the registry is authoritative for identity
+        yet an older checkout must not be able to delete corrections a newer one published. So an entry the
+        bundle already has is kept (and reported) unless `prune_corrections` asks for the removal.
+        """
         path, data = self.to / CORRECTIONS_FILE, corrections(reg)
-        if runrecord.read_json(path) != data and self._write("corrections", path, data):
+        have = runrecord.read_json(path)
+        if have is not None and not self.prune_corrections:
+            data, self.kept_corrections = keep_published(have, data)
+        if have != data and self._write("corrections", path, data):
             self.counts["corrections"] += 1
 
     def add_registry(self, reg: registry.Registry | None = None) -> None:
@@ -399,6 +411,17 @@ class Publisher:
             path = self.to / "registry" / f"{name}.json"
             if runrecord.read_json(path) != data and self._write(f"registry-{name}", path, data):
                 self.counts["registry"] += 1
+
+
+def keep_published(have: dict, want: dict) -> tuple[dict, list[str]]:
+    """`want` plus every entry `have` has that `want` lacks: `want`'s order and fields win for entries
+    both have. Returns the record and what was kept, named for the publish report."""
+    bases, froms = {m["base"] for m in want["models"]}, {p["from"] for p in want["publishers"]}
+    models = list(want["models"]) + [m for m in have.get("models") or [] if m["base"] not in bases]
+    publishers = list(want["publishers"]) + [p for p in have.get("publishers") or [] if p["from"] not in froms]
+    kept = [f"model {m['base']}" for m in have.get("models") or [] if m["base"] not in bases]
+    kept += [f"publisher {p['from']}" for p in have.get("publishers") or [] if p["from"] not in froms]
+    return {**want, "models": models, "publishers": publishers}, kept
 
 
 def corrections(reg: registry.Registry | None = None) -> dict:
@@ -428,9 +451,10 @@ def harness_problem(meta: dict) -> str | None:
     return problem(task, (meta.get("harness") or {}).get("id"))
 
 
-def publish(runs_dir: Path, to: Path, outputs: Path, dry_run: bool = False, submitter: str | None = None) -> Publisher:
+def publish(runs_dir: Path, to: Path, outputs: Path, dry_run: bool = False, submitter: str | None = None,
+            prune_corrections: bool = False) -> Publisher:
     runrecord.require_migrated(runs_dir)
-    pub = Publisher(to, outputs, dry_run, submitter)
+    pub = Publisher(to, outputs, dry_run, submitter, prune_corrections=prune_corrections)
     for run_dir in runrecord.run_dirs(runs_dir):
         meta = runrecord.read(run_dir)
         if not meta.get("run_uuid"):
@@ -819,6 +843,9 @@ def main() -> None:
                                                                       "(verifying every content hash) instead of publishing runs/")
     parser.add_argument("--from-outputs", type=Path, help="With --from-bundle: where OLD's outputs are (default: next to OLD, like --outputs)")
     parser.add_argument("--submitter", help="Recorded in the manifest for the runs this call adds")
+    parser.add_argument("--prune-corrections", action="store_true",
+                        help="Let this publish remove corrections.json entries the registry no longer has "
+                             "(default: they are kept, so an older checkout can't delete newer corrections)")
     args = parser.parse_args()
 
     if args.check:
@@ -853,7 +880,8 @@ def main() -> None:
             print("Problems:\n  " + "\n  ".join(report["errors"][:30]))
             sys.exit(1)
         return
-    pub = publish(args.runs, folder, args.outputs or default_outputs(folder), args.dry_run, args.submitter)
+    pub = publish(args.runs, folder, args.outputs or default_outputs(folder), args.dry_run, args.submitter,
+                  prune_corrections=args.prune_corrections)
     c = pub.counts
     verb = "Would add" if args.dry_run else "Added"
     print(f"{verb} {c['runs']} runs, {c['scores']} score records, {c['status']} status records, "
@@ -862,6 +890,9 @@ def main() -> None:
     if pub.skipped:
         print(f"Skipped {len(pub.skipped)} runs through a harness their mode doesn't use (kept in {args.runs}/):\n  "
               + "\n  ".join(pub.skipped[:30]))
+    if pub.kept_corrections:
+        print(f"Kept {len(pub.kept_corrections)} corrections.json entries this checkout's registry doesn't have "
+              "(pass --prune-corrections to drop them):\n  " + "\n  ".join(pub.kept_corrections[:10]))
     if pub.errors:
         print("Not written (invalid or rejected):\n  " + "\n  ".join(pub.errors[:30]))
         sys.exit(1)
