@@ -265,6 +265,22 @@ An exact match earns full points, and the penalty grows with the distance: a gra
 ### Review (future)
 `crucible judge <run_dir> <payload.json>` saves an AI judge's per-criterion scores (following [crucible/judge_instructions.md](crucible/judge_instructions.md)) to `agent_results.json`, and `crucible score <run>` records a person's in `results.json`. Both exist for the tasks that can't be scored automatically yet, but aren't part of the normal workflow; automatic scores (checks and hidden tests) always win, then a person's, then the judge's.
 
+### Submitting results to the community dashboard
+
+`crucible run` prints a batch ID for the tasks it schedules in one invocation. Package the resulting
+task runs together and attach the ZIP to the public results form:
+
+```sh
+crucible submit --list-batches  # find a batch by model, task count, and time
+crucible submit --batch BATCH_ID
+```
+
+If the original command used `--output DIR`, pass `--runs DIR` to find the batch. The packager reports
+how many scheduled task runs it found, including when a run was interrupted. Each invocation has
+its own batch ID, including when starting again with `--skip-done`. For older results stored in one
+dedicated output directory, use `crucible submit --from-directory DIR`. The `submit-results` skill
+can find the batch, build its ZIP, and follow the GitHub issue to its review PR.
+
 ### Publishing results
 
 `crucible publish` adds this machine's results to the dashboard's `bundle/` folder in **bundle format 3** ([docs/bundle-format.md](docs/bundle-format.md)): one file per run (`runs/<yyyy-mm>/<run_uuid>.json`), one per score record and status record, and one catalog per suite that holds every label, tier and weight the page shows. Full outputs go to `bundle/outputs/`. Publishing only adds files, keyed by each run's permanent `run_uuid`, so publishing twice changes nothing and two machines never touch the same file; everything is validated before it's written. Runs through a harness their mode doesn't use (chat: direct; agentic: opencode, pi) are skipped and listed, and stay in `runs/`.
