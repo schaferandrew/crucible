@@ -25,10 +25,9 @@ outside the checkout.
 4. For runs created before batch IDs, use `crucible submit --from-directory DIR` when the known
    dedicated output directory contains exactly the intended results. Use repeated `--run PATH`
    for an explicit selection from mixed results. Each resumed invocation has a separate batch.
-5. Check eligibility before packaging a mixed batch. The dashboard reproduces scores from the
-   final answer using its pinned Crucible release. Runs that require workspace files, hidden tests,
-   or session evidence cannot be verified from the current ZIP. Use repeated `--run PATH` to keep
-   those runs out of the upload. The bot opens a PR only if every included run verifies.
+5. Keep the original workspace and session log available. The packager includes only the evidence
+   the pinned rubric reads. The uploaded evidence is public, so review it before submitting.
+   The review PR contains the run, output, and independently reproduced score.
 
 ## Package and hand off
 

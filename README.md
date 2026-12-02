@@ -283,9 +283,10 @@ can find the batch, build its ZIP, and follow the GitHub issue to its review PR.
 
 Attach exactly one ZIP in the **Results ZIP** field on the [public GitHub submission form](https://github.com/schaferandrew/crucible-dashboard/issues/new?template=submit-results.yml).
 Review the outputs first. GitHub Actions reproduces every score using the dashboard's pinned Crucible
-release. This works for rubrics that can be scored from the final answer. The current ZIP format
-does not carry workspace files, hidden-test inputs, or session evidence. For a mixed batch, use
-`crucible submit --run PATH` once per eligible run in the same command. If any run fails verification,
+release. The CLI includes the final answer and any additional evidence the rubric needs, such as selected
+workspace files and tool-call summaries. Review those files before uploading. GitHub issue
+attachments are public. The dashboard PR contains the run, output, and reproduced score.
+If any run fails verification,
 the bot explains why on the issue and opens no PR. Scores appear on the dashboard after a maintainer
 merges the review PR and the dashboard deploys. See the [dashboard submission guide](https://github.com/schaferandrew/crucible-dashboard/blob/main/docs/community-submissions.md).
 

@@ -171,11 +171,15 @@ def test_workspace_links_resolve_to_the_grading_copy(tmp_path):
     assert (copy / "apps" / "web" / "node_modules" / "vite").is_dir()
 
 
-def test_plain_installs_link_the_whole_folder(tmp_path):
+def test_plain_installs_leave_room_for_local_tool_cache(tmp_path):
     (tmp_path / "cache" / "node_modules" / "next").mkdir(parents=True)
     (tmp_path / "copy").mkdir()
     graders._link_node_modules(tmp_path / "cache" / "node_modules", tmp_path / "copy")
-    assert (tmp_path / "copy" / "node_modules").is_symlink()
+    cache = tmp_path / "cache" / "node_modules"
+    local = tmp_path / "copy" / "node_modules"
+    assert (local / "next").resolve() == (cache / "next").resolve()
+    (local / ".vite-temp").mkdir()
+    assert not (cache / ".vite-temp").exists()
 
 
 def test_changed_files_are_new_or_edited_tests_and_helpers(tmp_path):
