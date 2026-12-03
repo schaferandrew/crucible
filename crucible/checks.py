@@ -42,6 +42,8 @@ def final_answer(run_dir: Path) -> str:
             texts = [e["message"] for e in data if e.get("type") == "assistantMessage" and e.get("message")]
         if texts:
             return texts[-1]
+        if isinstance(data, list) and any(e.get("type") == "providerError" for e in data):
+            return ""  # stdout contains the diagnostic, not a model answer
     stdout = run_dir / "stdout.txt"
     return stdout.read_text(encoding="utf-8", errors="replace") if stdout.exists() else ""
 

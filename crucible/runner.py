@@ -291,9 +291,11 @@ def _record_outcome(ctx: RunContext, meta: dict) -> None:
 
 def _record_checks(ctx: RunContext, prompt_def: dict, meta: dict) -> None:
     """Run the prompt's programmatic checks and hidden tests, and score the run when that's all it needs."""
+    if meta["outcome"]["status"] == "harness_error":
+        return
     results = checks.check_results(ctx.run_dir, prompt_def)
     grader = None
-    if prompt_def.get("grader") and meta["outcome"]["status"] not in ("harness_error",):
+    if prompt_def.get("grader"):
         print("  Running the hidden acceptance tests...")
         grader = graders.run(ctx.run_dir, prompt_def)
     if not results and not grader:

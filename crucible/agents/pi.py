@@ -133,8 +133,7 @@ def session_events(session_file: Path) -> tuple[list[dict], tuple[int, int] | No
                     events.append({"type": "toolCall", "name": block.get("name", "?"),
                                    "args": block.get("arguments") or {}})
             if msg.get("stopReason") == "error" and msg.get("errorMessage"):
-                events.append({"type": "assistantMessage",
-                               "message": f"[error] {msg['errorMessage']}"})
+                events.append({"type": "providerError", "message": msg["errorMessage"]})
         elif role == "toolResult":
             text = "\n".join(b.get("text", "") for b in content or [] if b.get("type") == "text")
             events.append({"type": "toolCallResult", "name": msg.get("toolName", "?"),
@@ -209,6 +208,7 @@ class PiAgent(Agent):
     def response_timings(self, run_dir: Path) -> list[dict]:
         """Measured in-process by the extension (epoch ms -> seconds)."""
         timings = []
+        stop_reasons = []
         try:
             lines = (run_dir / TIMING_FILENAME).read_text(encoding="utf-8").splitlines()
         except OSError:
@@ -223,6 +223,7 @@ class PiAgent(Agent):
                 continue
             first = r.get("first_token")
             end = r.get("end")
+            stop_reasons.append(r.get("stop_reason"))
             timings.append({
                 "ttft_s": (first - start) / 1000 if first is not None else None,
                 "duration_s": (end - start) / 1000 if end is not None else None,
@@ -231,4 +232,8 @@ class PiAgent(Agent):
         if len(tokens) == len(timings):
             for timing, out in zip(timings, tokens):
                 timing["tokens_out"] = out
-        return timings
+        # Pi ends an assistant message even when the provider rejected the request.
+        return [
+            timing for timing, reason in zip(timings, stop_reasons)
+            if reason != "error" or timing["ttft_s"] is not None or timing.get("tokens_out")
+        ]
