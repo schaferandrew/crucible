@@ -4,11 +4,34 @@ import sys
 import pytest
 import yaml
 
-from crucible import console, cost, metrics, procs, session, workspace
+from crucible import console, cost, metrics, procs, runner, session, workspace
 from crucible.agents import AGENTS, Agent, RunContext
 from crucible.agents import pi as pi_agent
 from crucible.agents.base import available_mcp_servers
 from crucible.mcp_servers import web_server
+
+
+@pytest.mark.parametrize("available", [[], ["google/gemma-4-26b-a4b@6bit"]])
+def test_rejects_unlisted_lmstudio_model_before_creating_run(tmp_path, monkeypatch, available):
+    monkeypatch.setattr(runner.AGENTS["pi"], "check", lambda *args: None)
+    monkeypatch.setattr(runner.providers, "lmstudio_model_ids", lambda: available)
+
+    with pytest.raises(runner.RunRefused, match="does not list model 'google/gemma-4-26b-a4b'"):
+        runner.run_single("calendar-team-of-16", "lmstudio/google/gemma-4-26b-a4b",
+                          False, 60, tmp_path, "pi")
+    assert not list(tmp_path.iterdir())
+
+
+def test_lmstudio_preflight_accepts_exact_id_and_defers_when_catalog_is_unavailable(monkeypatch):
+    model_id = "google/gemma-4-26b-a4b@6bit"
+    monkeypatch.setattr(runner.providers, "lmstudio_model_ids", lambda: [model_id])
+    assert runner._model_problem(f"lmstudio/{model_id}") is None
+
+    def unavailable():
+        raise OSError("catalog unreachable")
+
+    monkeypatch.setattr(runner.providers, "lmstudio_model_ids", unavailable)
+    assert runner._model_problem(f"lmstudio/{model_id}") is None
 
 
 def _ctx(tmp_path, **overrides):

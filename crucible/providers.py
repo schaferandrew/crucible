@@ -40,11 +40,16 @@ def fetch_ollama_models() -> list[str]:
         return []
 
 
+def lmstudio_model_ids() -> list[str]:
+    """Model IDs from the OpenAI-compatible endpoint used for inference."""
+    data = _get_json(f"{LMSTUDIO_BASE_URL}/models")["data"]
+    return [model["id"] for model in data if model.get("id")]
+
+
 def fetch_lmstudio_models() -> list[str]:
     """Model IDs from LM Studio's OpenAI-compatible server ([] when unreachable)."""
     try:
-        data = _get_json(f"{LMSTUDIO_BASE_URL}/models").get("data", [])
-        return [m["id"] for m in data if m.get("id")]
+        return lmstudio_model_ids()
     except Exception:
         return []
 

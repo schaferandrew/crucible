@@ -12,6 +12,10 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.19.1 (2026-12-03)
+
+- Check explicit LM Studio model IDs against the server catalog before creating a benchmark run.
+
 ## 3.19.0 (2026-12-01)
 
 - `crucible submit` includes the workspace files and normalized tool calls needed to reproduce
