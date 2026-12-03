@@ -4,6 +4,7 @@ Agents with their own export format (opencode) keep it in session.json;
 agents without one (pi) are converted to a flat event list:
 
     {"type": "assistantMessage", "message": str}
+    {"type": "providerError", "message": str}
     {"type": "toolCall", "name": str, "args": dict}
     {"type": "toolCallResult", "name": str, "result": str}
 
@@ -32,6 +33,7 @@ def _tool_result_line(e: dict) -> str | None:
 # normalized event type -> transcript line (None = nothing to show)
 TRANSCRIPT_FORMATTERS = {
     "assistantMessage": lambda e: f"⏺ {e.get('message', '')}",
+    "providerError": lambda e: f"[error] {e.get('message', '')}",
     "toolCall": _tool_call_line,
     "toolCallResult": _tool_result_line,
 }

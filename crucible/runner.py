@@ -83,22 +83,6 @@ def min_context(agent: Agent, reasoning: str = "default") -> int:
     return MIN_CHAT_CONTEXT_NO_REASONING if reasoning == "off" else MIN_CHAT_CONTEXT
 
 
-def _model_problem(model: str | None) -> str | None:
-    """Catch an unknown LM Studio ID before creating a benchmark run."""
-    provider, _, model_id = (model or "").partition("/")
-    if provider != "lmstudio" or not model_id:
-        return None
-    try:
-        available = providers.lmstudio_model_ids()
-    except Exception:
-        # Some servers or proxies expose inference without a usable catalog.
-        return None
-    if model_id not in available:
-        return (f"LM Studio does not list model {model_id!r} at {providers.LMSTUDIO_BASE_URL}. "
-                "Select an available model ID from LM Studio before running this benchmark.")
-    return None
-
-
 def _context_problem(agent: Agent, model: str | None, reasoning: str = "default") -> str | None:
     """Refuse runs on a local server whose loaded context is too small for the run to finish."""
     loaded = environment.inference(model).get("context_length")
@@ -191,7 +175,7 @@ def run_single(task_id: str, model: str | None, watch: bool, timeout: int,
     if mismatch:
         raise RunRefused(mismatch)
     agent = AGENTS[agent_name]
-    problem = agent.check(model, prompt_def, reasoning) or _model_problem(model) or _context_problem(agent, model, reasoning)
+    problem = agent.check(model, prompt_def, reasoning) or _context_problem(agent, model, reasoning)
     if problem:
         raise RunRefused(problem)
 
@@ -307,9 +291,11 @@ def _record_outcome(ctx: RunContext, meta: dict) -> None:
 
 def _record_checks(ctx: RunContext, prompt_def: dict, meta: dict) -> None:
     """Run the prompt's programmatic checks and hidden tests, and score the run when that's all it needs."""
+    if meta["outcome"]["status"] == "harness_error":
+        return
     results = checks.check_results(ctx.run_dir, prompt_def)
     grader = None
-    if prompt_def.get("grader") and meta["outcome"]["status"] not in ("harness_error",):
+    if prompt_def.get("grader"):
         print("  Running the hidden acceptance tests...")
         grader = graders.run(ctx.run_dir, prompt_def)
     if not results and not grader:

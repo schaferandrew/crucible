@@ -4,34 +4,11 @@ import sys
 import pytest
 import yaml
 
-from crucible import console, cost, metrics, procs, runner, session, workspace
+from crucible import checks, console, cost, metrics, procs, runner, session, workspace
 from crucible.agents import AGENTS, Agent, RunContext
 from crucible.agents import pi as pi_agent
 from crucible.agents.base import available_mcp_servers
 from crucible.mcp_servers import web_server
-
-
-@pytest.mark.parametrize("available", [[], ["google/gemma-4-26b-a4b@6bit"]])
-def test_rejects_unlisted_lmstudio_model_before_creating_run(tmp_path, monkeypatch, available):
-    monkeypatch.setattr(runner.AGENTS["pi"], "check", lambda *args: None)
-    monkeypatch.setattr(runner.providers, "lmstudio_model_ids", lambda: available)
-
-    with pytest.raises(runner.RunRefused, match="does not list model 'google/gemma-4-26b-a4b'"):
-        runner.run_single("calendar-team-of-16", "lmstudio/google/gemma-4-26b-a4b",
-                          False, 60, tmp_path, "pi")
-    assert not list(tmp_path.iterdir())
-
-
-def test_lmstudio_preflight_accepts_exact_id_and_defers_when_catalog_is_unavailable(monkeypatch):
-    model_id = "google/gemma-4-26b-a4b@6bit"
-    monkeypatch.setattr(runner.providers, "lmstudio_model_ids", lambda: [model_id])
-    assert runner._model_problem(f"lmstudio/{model_id}") is None
-
-    def unavailable():
-        raise OSError("catalog unreachable")
-
-    monkeypatch.setattr(runner.providers, "lmstudio_model_ids", unavailable)
-    assert runner._model_problem(f"lmstudio/{model_id}") is None
 
 
 def _ctx(tmp_path, **overrides):
@@ -92,6 +69,62 @@ class TestPiSession:
         assert found["tool_calls"] == 1
         assert found["tests_passed"] == 3
         assert (found["tokens_in"], found["tokens_out"]) == (300, 20)
+
+    @pytest.mark.parametrize("returncode", [0, 1])
+    def test_provider_rejection_is_a_harness_error_without_a_score(self, tmp_path, monkeypatch, returncode):
+        error = '400: {"code":"model_not_found"}'
+        _pi_session(tmp_path, [{"type": "message", "message": {
+            "role": "assistant", "stopReason": "error", "errorMessage": error,
+            "usage": {"input": 0, "output": 0}, "content": [],
+        }}])
+        (tmp_path / pi_agent.TIMING_FILENAME).write_text(json.dumps({
+            "request_start": 1000, "first_token": None, "end": 1031, "stop_reason": "error",
+        }), encoding="utf-8")
+        agent = AGENTS["pi"]
+        ctx = _ctx(tmp_path)
+        agent.collect(ctx)
+
+        assert error in (tmp_path / "stdout.txt").read_text(encoding="utf-8")
+        assert checks.final_answer(tmp_path) == ""
+        found = metrics.extract_metrics(tmp_path, agent)
+        assert found["model_responses"] is None
+        assert (found["tokens_in"], found["tokens_out"]) == (0, 0)
+
+        meta = {"metrics": found, "outcome": {"returncode": returncode}}
+        runner._record_outcome(ctx, meta)
+        assert meta["outcome"]["status"] == "harness_error"
+        assert meta["outcome"]["invalid"]
+
+        def unexpected_checks(*args):
+            pytest.fail("harness failures must skip scoring")
+
+        monkeypatch.setattr(checks, "check_results", unexpected_checks)
+        runner._record_checks(ctx, {"grader": {}}, meta)
+
+    def test_provider_error_after_an_answer_preserves_the_response(self, tmp_path):
+        _pi_session(tmp_path, [
+            {"type": "message", "message": {
+                "role": "assistant", "usage": {"output": 5},
+                "content": [{"type": "text", "text": "Model output"}],
+            }},
+            {"type": "message", "message": {
+                "role": "assistant", "stopReason": "error", "errorMessage": "Connection lost",
+                "usage": {"output": 0}, "content": [],
+            }},
+        ])
+        timings = [
+            {"request_start": 1000, "first_token": 1050, "end": 1100, "stop_reason": "stop"},
+            {"request_start": 2000, "first_token": None, "end": 2031, "stop_reason": "error"},
+        ]
+        (tmp_path / pi_agent.TIMING_FILENAME).write_text(
+            "\n".join(json.dumps(timing) for timing in timings), encoding="utf-8")
+        agent = AGENTS["pi"]
+        agent.collect(_ctx(tmp_path))
+
+        assert checks.final_answer(tmp_path) == "Model output"
+        found = metrics.extract_metrics(tmp_path, agent)
+        assert found["model_responses"] == 1
+        assert runner.classify_outcome({"metrics": found, "outcome": {"returncode": 1}}, tmp_path) == "failed"
 
     def test_collect_without_session_is_harmless(self, tmp_path):
         AGENTS["pi"].collect(_ctx(tmp_path))

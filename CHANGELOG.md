@@ -14,7 +14,7 @@ here ([docs/versioning.md](docs/versioning.md)).
 
 ## 3.19.1 (2026-12-03)
 
-- Check explicit LM Studio model IDs against the server catalog before creating a benchmark run.
+- Treat Pi provider errors before generation as harness failures and skip scoring them.
 
 ## 3.19.0 (2026-12-01)
 
