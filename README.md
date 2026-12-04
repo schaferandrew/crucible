@@ -66,7 +66,7 @@ uv run crucible run
 
 With no arguments, `crucible run` asks what to run, one question at a time:
 
-1. **Which model?** A type-to-filter picker over every provider's live model list (fetched when it opens), with models loaded in LM Studio and models you've run before at the top. Type words to narrow it (`kimi k3`), ↑/↓ to move, Tab to complete, Enter to pick; a full `provider/model` that isn't listed works too. `--provider lmstudio` or a bare `--model qwen3.5` opens the same picker, narrowed.
+1. **Which model?** A type-to-filter picker over every provider's live model list (fetched when it opens), with loaded models first, followed by models you've run before. Type words to narrow it (`kimi k3`), ↑/↓ to move, Tab to complete, Enter to pick; a full `provider/model` that isn't listed works too. `--provider lmstudio` or a bare `--model qwen3.5` opens the same picker, narrowed.
 2. **What to run?** Everything, Chat tasks, Agentic tasks, or individual tasks (type slugs, with completion).
 3. **Which area and tier?** For a section, narrow to an area (Writing, Coding, ...) and a tier (Spark, Temper, Forge), or keep them all.
 4. **Which agent harness?** Only asked when agentic tests are included: opencode or pi.

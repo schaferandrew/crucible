@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from crucible import providers
+from crucible import origin, providers
 
 VISIBLE = 12
 
@@ -168,9 +168,11 @@ class _Catalog:
 
     def items(self) -> list[tuple[str, str]]:
         with self.lock:
-            pinned_values = {v for v, _ in self.pinned}
-            rest = [m for name in self.status for m in self.models[name] if m[0] not in pinned_values]
-            return self.pinned + rest
+            rows = [m for name in self.status for m in self.models[name]]
+            loaded = {v: detail for v, detail in rows if detail.split(" · ", 1)[0] == "loaded"}
+            pinned = [(v, detail) for v, detail in self.pinned if v not in loaded]
+            seen = loaded.keys() | {v for v, _ in pinned}
+            return list(loaded.items()) + pinned + [m for m in rows if m[0] not in seen]
 
     def loading(self) -> bool:
         with self.lock:
@@ -201,6 +203,33 @@ def _highlighted(value: str, hits: set[int], base: str, hit: str) -> list[tuple[
         else:
             runs.append((style, ch))
     return runs
+
+
+def _display_model(value: str, detail: str, hits: set[int]) -> tuple[str, str, set[int]]:
+    """Separate the serving provider and a known weights publisher from the model name."""
+    provider, _, model_id = value.partition("/")
+    label = {"lmstudio": "LM Studio", "ollama": "Ollama", "openrouter": "OpenRouter",
+             "unsloth": "Unsloth"}.get(provider, provider)
+    offset = len(provider) + 1
+    source, _, model = model_id.partition("/")
+    if provider == "unsloth" and source in providers.UNSLOTH_SOURCES.values() and model:
+        offset += len(source) + 1
+        model_id = model
+    publisher, _, model = model_id.partition("/")
+    if publisher.lower() in origin.PACKAGERS and model:
+        offset += len(publisher) + 1
+        model_id = model
+        detail = " · ".join(filter(None, (detail, f"weights by {publisher}")))
+    if detail.startswith("on disk · "):
+        source_label = {"hugging-face-cache": "Hugging Face cache", "lmstudio": "LM Studio files",
+                        "ollama": "Ollama files", "studio-models": "Studio models",
+                        "studio-exports": "Studio exports"}.get(source)
+        if source_label:
+            detail = detail.replace(f"on disk · {source}", f"on disk · {source_label}", 1)
+    prefix = f"{label}  |  "
+    display_hits = {len(prefix) + hit - offset for hit in hits if hit >= offset}
+    return prefix + model_id, detail, display_hits
+
 
 
 def _synchronize(output) -> None:
@@ -266,7 +295,7 @@ def pick_model(question: str = "Which model?", initial: str = "",
             state["top"] = state["i"]
         elif state["i"] >= state["top"] + VISIBLE:
             state["top"] = state["i"] - VISIBLE + 1
-        window = rows[state["top"]:state["top"] + VISIBLE]
+        window = [_display_model(*row) for row in rows[state["top"]:state["top"] + VISIBLE]]
         width = max((len(v) for v, _, _ in window), default=0)
         lines = []
         for n, (value, detail, hits) in enumerate(window, state["top"]):
@@ -345,7 +374,8 @@ def _pick_typed(question: str, initial: str, names: list[str], pinned: list[tupl
         if len(rows) == 1:
             return rows[0][0]
         print(question if not query else f"{question} (matching '{query}')")
-        for n, (value, detail, _) in enumerate(rows[:20], 1):
+        for n, row in enumerate(rows[:20], 1):
+            value, detail, _ = _display_model(*row)
             print(f"  {n}) {value}" + (f"  {detail}" if detail else ""))
         if len(rows) > 20:
             print(f"  ... {len(rows) - 20} more; type more to narrow")

@@ -137,8 +137,33 @@ def unsloth_inventory() -> dict[str, dict]:
 
 def catalog_unsloth() -> list[tuple[str, str]]:
     models = unsloth_models()
-    resident = [(m["id"], "loaded") for m in models if m.get("id") and m.get("loaded")]
     inventory = unsloth_inventory()
+    resident = []
+    active = {}
+    if any(m.get("id") and m.get("loaded") and not m.get("quant") for m in models):
+        try:
+            base = UNSLOTH_BASE_URL.removesuffix("/v1")
+            active = _get_json(f"{base}/api/inference/status", headers=unsloth_headers())
+        except (OSError, ValueError):
+            pass
+    for m in models:
+        model_id = m.get("id")
+        if not model_id or not m.get("loaded"):
+            continue
+        quant = m.get("quant")
+        if not quant and active.get("active_model") and (
+            active["active_model"] == model_id or any(
+                row["load_id"] == active["active_model"] and row.get("display_name") == model_id
+                for row in inventory.values()
+            )
+        ):
+            quant = active.get("gguf_variant")
+        if not quant:
+            # MLX package names can explicitly encode the quant when Studio omits it.
+            from crucible.runrecord import clean_base_model
+            _, _, quant, _ = clean_base_model(model_id)
+        detail = " · ".join(filter(None, ("loaded", quant, _context(m.get("context_length")))))
+        resident.append((model_id, detail))
     candidates = [(value, "on disk · " + value.split("/", 1)[0]) for value in sorted(inventory)]
     covered = {m.get("model_id") for m in inventory.values()}
     return resident + candidates + [
