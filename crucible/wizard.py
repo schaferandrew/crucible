@@ -13,6 +13,7 @@ import os
 import sys
 import urllib.request
 from collections import Counter
+from dataclasses import replace
 from itertools import chain
 from pathlib import Path
 
@@ -313,12 +314,25 @@ def run_wizard(args) -> tuple[planner.Plan, dict] | None:
             print("No tests match that.")
             return None
         agentic = [t for t in tests if mode_for(prompts[t]) == "agentic"]
-        harness = args.agent or (ask_harness() if agentic else None)
+        selected_model = model
+        unsloth = model.startswith("unsloth/")
+        harness = args.agent
+        if agentic and harness is None:
+            harness = "pi" if unsloth else ask_harness()
+        if unsloth and ((agentic and harness != "pi") or args.reasoning not in (None, "default")):
+            print("Unsloth uses Pi for agentic tasks and the model’s default reasoning.")
+            return None
+        from crucible.runner import prepare_model
+        model = prepare_model(model, lambda question: confirm(question, default=True))
+        if model is None:
+            return None
         watch = args.watch
         if agentic and not watch and len(agentic) <= 3:
             watch = confirm("Watch the agent work in its TUI? (for debugging; you quit the TUI to finish each test)",
                             default=False)
-        reasoning = args.reasoning or ask_reasoning(model, "opencode" if agentic and (harness or "opencode") == "opencode" else None)
+        reasoning = args.reasoning or "default"
+        if args.reasoning is None and not unsloth:
+            reasoning = ask_reasoning(model, "opencode" if agentic and harness == "opencode" else None)
         # What the server reports now, once: the skip question and the plan must agree
         variant = planner.current_variant(model, reasoning)
         done = sum(planner.has_current_run(args.output, model, t, prompts[t],
@@ -343,7 +357,7 @@ def run_wizard(args) -> tuple[planner.Plan, dict] | None:
             print(f"  {line}")
         limits = ", ".join(f"{n} x {secs // 60} min" for secs, n in sorted(Counter(s.timeout for s in plan.steps).items()))
         print(f"  Time limits: {limits} (most tests finish well inside them)")
-        command = planner.command_line(plan, picked["selectors"], picked["mode"], picked["area"], picked["tier"],
+        command = planner.command_line(replace(plan, model=selected_model), picked["selectors"], picked["mode"], picked["area"], picked["tier"],
                                        harness, args.timeout, skip_done)
         print(f"  Same thing next time: {command}{' --watch' if watch else ''}\n")
         if not confirm("Start?"):

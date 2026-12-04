@@ -21,6 +21,11 @@ To have `crucible` on your PATH everywhere (instead of `uv run crucible`), insta
 uv tool install --editable .
 ```
 
+After pulling updates, `uv run crucible` syncs the checkout environment as needed. `uv sync`
+updates that same environment. If you use the separate `crucible` launcher on your PATH, refresh
+its dependencies from the checkout with `uv tool install --editable --force .`. The editable
+install lets Crucible find the task files in the checkout.
+
 If an older `pip install -e .` left a `crucible` on your PATH (check with `which crucible`), remove it first with `pip uninstall crucible`, or it may run without its dependencies (for example, menus that fall back to typed numbers).
 
 Without uv: `python -m venv .venv`, `source .venv/bin/activate`, then `pip install -e .` and run `crucible --help`.
@@ -44,12 +49,12 @@ Models are named `provider/model`. Crucible talks to these providers itself, for
 |---|---|---|
 | LM Studio | `lmstudio/qwen/qwen3.5-9b` | Start LM Studio's local server (default `http://127.0.0.1:1234/v1`; override with `LMSTUDIO_BASE_URL`). Models served over **LM Link** from another machine work the same way, and runs record that the weights were remote. |
 | Ollama | `ollama/qwen3:30b-a3b` | Run Ollama (default `http://localhost:11434`; override with `OLLAMA_BASE_URL`). |
-| Unsloth | `unsloth/<model-id>` | Start Unsloth Studio or Desktop, load the model, and set `UNSLOTH_API_KEY`. Runs use the model's default reasoning. The Studio URL defaults to `http://127.0.0.1:8888`; override with `UNSLOTH_STUDIO_URL`. Use Pi for agentic tasks. |
+| Unsloth | `unsloth/<model-id>` | Start Unsloth Studio or Desktop and set `UNSLOTH_API_KEY`. Select a loaded model or a source-qualified model from disk. Runs use the model's default reasoning. The Studio URL defaults to `http://127.0.0.1:8888`; override with `UNSLOTH_STUDIO_URL`. Use Pi for agentic tasks. |
 | OpenRouter | `openrouter/moonshotai/kimi-k2.6` | Set `OPENROUTER_API_KEY`. Billed cost is read from the key's usage, so don't share the key with other jobs while a run is going. |
 
 Agentic tasks hand the model name to the harness, so anything the harness supports also works there, such as opencode's own `opencode/<model>` free models.
 
-Load local models with **at least 32k context** (8k is enough for chat tasks with `--reasoning off`); crucible refuses the run otherwise. Agents compact or fail with less, and a thinking model can reason for thousands of tokens before it answers, filling a small context with no answer at all.
+Crucible requests a 32,768-token context when loading an Unsloth model from disk and checks what Studio actually loaded. Load other local models with **at least 32k context** (8k is enough for chat tasks with `--reasoning off`); crucible refuses the run otherwise. Agents compact or fail with less, and a thinking model can reason for thousands of tokens before it answers, filling a small context with no answer at all.
 
 ## Running tasks
 

@@ -7,6 +7,8 @@ def test_unsloth_catalog_and_pi_use_the_configured_endpoint(monkeypatch):
     monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
 
     def get_json(url, headers):
+        if url.endswith("/api/hub/local"):
+            return {"models": []}
         assert url == "https://studio.example.com/v1/models"
         assert headers == {"Authorization": "Bearer test-key"}
         return {"data": [{"id": "vendor/model", "loaded": True, "context_length": 32768, "quant": "Q4_K_M"}]}
@@ -78,3 +80,38 @@ def test_unsloth_records_engine_only_for_active_model(monkeypatch):
     assert run_summary({"endpoint": endpoint})["endpoint"]["engine"] == "mlx"
     status["active_model"] = "different"
     assert "engine" not in environment.inference("unsloth/model")
+
+
+def test_unsloth_loads_exact_source_and_uses_the_returned_inference_id(monkeypatch):
+    import io
+    import json
+
+    candidates = {
+        "lmstudio/vendor/model": {"load_id": "ref:lm", "model_id": "vendor/model", "source": "lmstudio"},
+        "ollama/vendor/model": {"load_id": "ref:ollama", "model_id": "vendor/model", "source": "ollama"},
+    }
+    monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
+    monkeypatch.setattr(providers, "unsloth_inventory", lambda: candidates)
+    models = [{"id": "vendor/model", "loaded": False, "quant": "Q4_K_M"}]
+    monkeypatch.setattr(providers, "unsloth_models", lambda: models)
+
+    def load(request, timeout):
+        assert request.full_url.endswith("/api/inference/load")
+        assert json.loads(request.data) == {
+            "model_path": "ref:ollama", "max_seq_length": 32768, "use_saved_settings": True,
+        }
+        models.append({"id": "Ollama model", "loaded": True, "context_length": 32768})
+        return io.BytesIO(b'{"model":"ref:ollama","display_name":"Ollama model"}')
+
+    monkeypatch.setattr(providers.urllib.request, "urlopen", load)
+    assert providers.prepare_unsloth("ollama/vendor/model", 32768, lambda _: True) == "Ollama model"
+
+
+def test_unsloth_refuses_an_unverified_or_small_resident_context(monkeypatch):
+    import pytest
+
+    for context in (None, 8192):
+        monkeypatch.setattr(providers, "unsloth_models",
+                            lambda: [{"id": "model", "loaded": True, "context_length": context}])
+        with pytest.raises(RuntimeError, match="32,768"):
+            providers.prepare_unsloth("model", 32768, lambda _: pytest.fail("resident model must not reload"))
