@@ -34,6 +34,10 @@ npm install -g --ignore-scripts @earendil-works/pi-coding-agent # pi
 
 ## Providers
 
+Copy `.env.sample` to `.env` in the directory where you run Crucible and fill in the settings you
+use. Crucible reads this file at startup, and exported shell variables take precedence. Keep keys
+in `.env` or your shell environment.
+
 Models are named `provider/model`. Crucible talks to these providers itself, for chat tasks and model lists:
 
 | Provider | Model names | Setup |

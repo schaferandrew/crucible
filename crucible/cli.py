@@ -7,11 +7,11 @@ Usage:
     crucible publish
 """
 from __future__ import annotations
+import os
 import sys
 from pathlib import Path
 
-from crucible import (bundle, checks, corrections, coverage, exporter, graders, judge, migrate, registry_suggest, reporter, runner, runrecord, scorer, sitedata, submit, suites,
-                      tasks, versioning)
+from dotenv import dotenv_values
 
 
 def _get_version() -> str:
@@ -73,12 +73,16 @@ Run 'crucible <command> -h' for command-specific options.
 
 
 
-COMMANDS = {
-    "run": runner.main, "score": scorer.main, "report": reporter.main,
-    "judge": judge.main, "versions": versioning.main, "export": exporter.main, "publish": bundle.main, "checks": checks.main,
-    "grader": graders.main, "task": tasks.main, "suite": suites.main, "migrate": migrate.main,
-    "submit": submit.main, "site-data": sitedata.main, "corrections": corrections.main, "registry": registry_suggest.main, "status": runrecord.status_main, "coverage": coverage.main,
-}
+def _commands():
+    from crucible import (bundle, checks, corrections, coverage, exporter, graders, judge, migrate, registry_suggest, reporter, runner, runrecord, scorer, sitedata, submit, suites,
+                          tasks, versioning)
+
+    return {
+        "run": runner.main, "score": scorer.main, "report": reporter.main,
+        "judge": judge.main, "versions": versioning.main, "export": exporter.main, "publish": bundle.main, "checks": checks.main,
+        "grader": graders.main, "task": tasks.main, "suite": suites.main, "migrate": migrate.main,
+        "submit": submit.main, "site-data": sitedata.main, "corrections": corrections.main, "registry": registry_suggest.main, "status": runrecord.status_main, "coverage": coverage.main,
+    }
 
 
 def main():
@@ -89,15 +93,22 @@ def main():
     if cmd in ("-v", "--version"):
         print(f"crucible {_get_version()}")
         sys.exit(0)
-    if cmd not in COMMANDS:
+    # Read local config before provider modules snapshot their URLs.
+    settings = dotenv_values(Path.cwd() / ".env", interpolate=False)
+    for name in ("LMSTUDIO_BASE_URL", "LMSTUDIO_MODELS_DIR", "OLLAMA_BASE_URL",
+                 "UNSLOTH_STUDIO_URL", "UNSLOTH_API_KEY", "OPENROUTER_API_KEY", "BRAVE_SEARCH_API_KEY"):
+        if value := settings.get(name):
+            os.environ.setdefault(name, value)
+    commands = _commands()
+    if cmd not in commands:
         print(f"Unknown command: {cmd}")
-        print(f"Usage: crucible <{'|'.join(COMMANDS)}> [args...]")
+        print(f"Usage: crucible <{'|'.join(commands)}> [args...]")
         print("Try 'crucible --help' for details.")
         sys.exit(1)
 
     # The subcommand's argparse sees only its own args
     sys.argv = [f"crucible {cmd}", *rest]
-    COMMANDS[cmd]()
+    commands[cmd]()
 
 if __name__ == "__main__":
     main()

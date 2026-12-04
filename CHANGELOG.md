@@ -12,6 +12,10 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.21.0 (2026-12-04)
+
+- Read provider settings and API keys from a local `.env` file. Exported variables take precedence.
+
 ## 3.20.0 (2026-12-03)
 
 - Add Unsloth Studio for model discovery, direct chat benchmarks, and Pi agentic runs. Configure it

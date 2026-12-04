@@ -391,7 +391,7 @@ def _unsloth(model_id: str, device: bool = True) -> dict:
         return info
 
     # Studio reports the active backend separately from the model catalog.
-    base = providers.unsloth_base_url().removesuffix("/v1")
+    base = providers.UNSLOTH_BASE_URL.removesuffix("/v1")
     try:
         status = providers._get_json(f"{base}/api/inference/status", headers=providers.unsloth_headers())
     except Exception:
@@ -412,7 +412,7 @@ def _unsloth(model_id: str, device: bool = True) -> dict:
 
 
 PROVIDER_BASE_URLS = {
-    "unsloth": providers.unsloth_base_url,
+    "unsloth": lambda: providers.UNSLOTH_BASE_URL,
     "lmstudio": lambda: providers.LMSTUDIO_BASE_URL,
     "ollama": lambda: providers.OLLAMA_BASE_URL,
 }

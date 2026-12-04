@@ -23,9 +23,8 @@ OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
-def unsloth_base_url() -> str:
-    url = os.environ.get("UNSLOTH_STUDIO_URL", "http://127.0.0.1:8888").rstrip("/")
-    return url if url.endswith("/v1") else f"{url}/v1"
+UNSLOTH_BASE_URL = (os.environ.get("UNSLOTH_STUDIO_URL", "http://127.0.0.1:8888")
+                    .rstrip("/").removesuffix("/v1") + "/v1")
 
 
 def unsloth_headers() -> dict[str, str]:
@@ -105,7 +104,7 @@ def catalog_lmstudio() -> list[tuple[str, str]]:
 
 
 def unsloth_models() -> list[dict]:
-    return _get_json(f"{unsloth_base_url()}/models", headers=unsloth_headers()).get("data", [])
+    return _get_json(f"{UNSLOTH_BASE_URL}/models", headers=unsloth_headers()).get("data", [])
 
 
 def catalog_unsloth() -> list[tuple[str, str]]:
@@ -359,7 +358,7 @@ def _call_lmstudio(model_id: str, prompt: str, timeout: int = 300, extra: dict |
 
 def _call_unsloth(model_id: str, prompt: str, timeout: int = 300, extra: dict | None = None,
                   images: list[Path] | None = None) -> dict:
-    return _call_openai_compatible(unsloth_base_url(), model_id, prompt, timeout,
+    return _call_openai_compatible(UNSLOTH_BASE_URL, model_id, prompt, timeout,
                                    headers=unsloth_headers(), extra=extra, images=images)
 
 
