@@ -3,7 +3,7 @@ from crucible.agents.pi import pi_config
 
 
 def test_unsloth_catalog_and_pi_use_the_configured_endpoint(monkeypatch):
-    monkeypatch.setenv("UNSLOTH_STUDIO_URL", "https://studio.example.com/v1/")
+    monkeypatch.setattr(providers, "UNSLOTH_BASE_URL", "https://studio.example.com/v1")
     monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
 
     def get_json(url, headers):
@@ -28,7 +28,7 @@ def test_unsloth_catalog_and_pi_use_the_configured_endpoint(monkeypatch):
 
 
 def test_unsloth_direct_stream_uses_default_url_and_bearer_auth(monkeypatch):
-    monkeypatch.delenv("UNSLOTH_STUDIO_URL", raising=False)
+    monkeypatch.setattr(providers, "UNSLOTH_BASE_URL", "http://127.0.0.1:8888/v1")
     monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
 
     def complete(url, model_id, prompt, timeout, *, headers, extra, images):
@@ -47,7 +47,7 @@ def test_unsloth_local_gguf_records_quant_without_using_shard_as_model_base(monk
     from crucible import runrecord
 
     model_id = "Example-UD-IQ2_XS-00001-of-00002"
-    monkeypatch.delenv("UNSLOTH_STUDIO_URL", raising=False)
+    monkeypatch.setattr(providers, "UNSLOTH_BASE_URL", "http://127.0.0.1:8888/v1")
     monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
     monkeypatch.setattr(providers, "unsloth_models", lambda: [{"id": model_id, "loaded": True}])
 

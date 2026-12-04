@@ -33,8 +33,8 @@ SESSION_DIRNAME = "pi-sessions"
 AGENT_DIRNAME = "pi-agent"  # pi's config directory for one run (PI_CODING_AGENT_DIR)
 TIMING_FILENAME = "pi-timing.ndjson"  # written by pi_extension.ts
 
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/") + "/v1"
-LMSTUDIO_BASE_URL = os.environ.get("LMSTUDIO_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+OLLAMA_BASE_URL = providers.OLLAMA_BASE_URL.rstrip("/") + "/v1"
+LMSTUDIO_BASE_URL = providers.LMSTUDIO_BASE_URL.rstrip("/")
 
 # Local OpenAI-compatible servers pi has no built-in provider for. They
 # reject the `developer` role and reasoning_effort, hence the compat flags.
@@ -61,7 +61,7 @@ def pi_config(model: str | None, mcp_servers: list[str],
     if model:
         provider, _, model_id = model.partition("/")
         if model_id and (provider in LOCAL_PROVIDERS or provider == "unsloth"):
-            settings = ({"baseUrl": providers.unsloth_base_url(), "apiKey": "$UNSLOTH_API_KEY"}
+            settings = ({"baseUrl": providers.UNSLOTH_BASE_URL, "apiKey": "$UNSLOTH_API_KEY"}
                         if provider == "unsloth" else LOCAL_PROVIDERS[provider])
             model_def: dict = {"id": model_id}
             loaded = environment.PROVIDER_DETAILS[provider](model_id).get("context_length")
