@@ -12,6 +12,10 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.19.2 (2026-12-03)
+
+- Fix the interactive run picker crashing on saved run records and restore recent model suggestions.
+
 ## 3.19.1 (2026-12-03)
 
 - Treat Pi provider errors before generation as harness failures and skip scoring them.

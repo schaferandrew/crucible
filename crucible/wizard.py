@@ -13,12 +13,14 @@ import os
 import sys
 import urllib.request
 from collections import Counter
+from itertools import chain
 from pathlib import Path
 
 from crucible import plan as planner
 from crucible.agents import AGENTS
 from crucible.model_picker import pick_model
 from crucible.providers import LMSTUDIO_BASE_URL
+from crucible.runrecord import LEGACY_GLOB, RUN_GLOB, read_json
 from crucible.taxonomy import AREAS, MODE_BLURBS, MODE_HARNESSES, MODE_LABELS, MODES, TIER_BLURBS, TIERS, mode_for
 
 
@@ -185,13 +187,20 @@ def lmstudio_loaded() -> list[tuple[str, int | None]]:
 def recent_models(runs_dir: Path, limit: int = 6) -> list[str]:
     """provider/model names from the newest runs, most recent first."""
     seen: dict[str, float] = {}
-    for meta_file in runs_dir.glob("*/*/*/*/meta.json"):
-        try:
-            model = json.loads(meta_file.read_text(encoding="utf-8")).get("model")
-        except (OSError, json.JSONDecodeError):
+    for meta_file in chain(runs_dir.glob(RUN_GLOB), runs_dir.glob(LEGACY_GLOB)):
+        meta = read_json(meta_file)
+        if not isinstance(meta, dict):
             continue
-        if model:
-            seen[model] = max(seen.get(model, 0), meta_file.stat().st_mtime)
+        model = meta.get("model")
+        if isinstance(model, dict):
+            model = model.get("id")
+        if not isinstance(model, str) or not model:
+            continue
+        try:
+            modified = meta_file.stat().st_mtime
+        except OSError:
+            continue
+        seen[model] = max(seen.get(model, 0), modified)
     return sorted(seen, key=seen.get, reverse=True)[:limit]
 
 
