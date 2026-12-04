@@ -3,10 +3,29 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from crucible import model_picker
 from crucible.model_picker import _Catalog, _highlighted, filter_models, match, score
+from crucible.wizard import recent_models
+
+
+def test_recent_models_reads_current_and_legacy_records(tmp_path: Path):
+    records = [
+        ("model/task/current", {"id": "lmstudio/current"}, 30),
+        ("model/task/older", {"id": "lmstudio/current"}, 10),
+        ("nested/model/task/imported", {"id": "openrouter/org/imported"}, 20),
+        ("provider/model/task/legacy", "ollama/legacy", 15),
+        ("model/task/invalid", {"id": []}, 40),
+    ]
+    for directory, model, modified in records:
+        meta = tmp_path / directory / "meta.json"
+        meta.parent.mkdir(parents=True)
+        meta.write_text(json.dumps({"model": model}), encoding="utf-8")
+        os.utime(meta, (modified, modified))
+
+    assert recent_models(tmp_path) == ["lmstudio/current", "openrouter/org/imported", "ollama/legacy"]
 
 
 def _provider(catalog):
