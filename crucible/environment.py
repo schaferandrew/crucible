@@ -387,17 +387,22 @@ def _unsloth(model_id: str, device: bool = True) -> dict:
     info = {"context_length": entry.get("context_length") if loaded else None,
             "max_context_length": entry.get("native_context_length") or entry.get("max_context_length"),
             "quantization": entry.get("quant")}
-    if not loaded or info["quantization"]:
+    if not loaded:
         return info
 
-    # Local files can be served under a shard filename, without a quant in /v1/models.
+    # Studio reports the active backend separately from the model catalog.
     base = providers.unsloth_base_url().removesuffix("/v1")
     try:
         status = providers._get_json(f"{base}/api/inference/status", headers=providers.unsloth_headers())
     except Exception:
         return info
-    if status.get("active_model") == model_id and status.get("is_gguf"):
-        quant = status.get("gguf_variant")
+    if status.get("active_model") != model_id:
+        return info
+    if status.get("is_mlx") is True:
+        info["engine"] = "mlx"
+    elif status.get("is_gguf") is True:
+        info["engine"] = "llama.cpp"
+        quant = status.get("gguf_variant") or info["quantization"]
         info.update(format="gguf", quantization=quant)
         if quant:
             stem = re.sub(r"(?:-\d{5}-of-\d{5}(?:\.gguf)?|\.gguf)$", "", model_id, flags=re.I)

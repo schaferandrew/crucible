@@ -15,7 +15,8 @@ here ([docs/versioning.md](docs/versioning.md)).
 ## 3.20.0 (2026-12-03)
 
 - Add Unsloth Studio for model discovery, direct chat benchmarks, and Pi agentic runs. Configure it
-  with `UNSLOTH_API_KEY` and optionally `UNSLOTH_STUDIO_URL`.
+  with `UNSLOTH_API_KEY` and optionally `UNSLOTH_STUDIO_URL`. Runs include the inference engine
+  when Unsloth reports a matching active llama.cpp or MLX backend.
 
 ## 3.19.2 (2026-12-03)
 

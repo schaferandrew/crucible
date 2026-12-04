@@ -228,6 +228,7 @@ def endpoint_record(model: str | None, inference: dict | None, endpoint: dict | 
         "where": where(model, inference),
         "provider": inference.get("provider") or provider_of(model),
         "app": None,
+        **({"engine": inference["engine"]} if inference.get("engine") else {}),
         "served_via": inference.get("served_via"),
         "device": hostnames.public_label(inference.get("device")),
         "upstream": endpoint.get("upstream"),

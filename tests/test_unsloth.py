@@ -63,3 +63,18 @@ def test_unsloth_local_gguf_records_quant_without_using_shard_as_model_base(monk
     assert record["base"] == "Example"
     assert record["format"] == "gguf"
     assert record["quant"] == "UD-IQ2_XS"
+
+
+def test_unsloth_records_engine_only_for_active_model(monkeypatch):
+    monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
+    monkeypatch.setattr(providers, "unsloth_models", lambda: [{"id": "model", "loaded": True, "quant": "Q4_K_M"}])
+    status = {"active_model": "model", "is_mlx": True}
+    monkeypatch.setattr(providers, "_get_json", lambda *args, **kwargs: status)
+    from crucible import runrecord
+    from crucible.sitedata.build import run_summary
+
+    inference = environment.inference("unsloth/model")
+    endpoint = runrecord.endpoint_record("unsloth/model", inference)
+    assert run_summary({"endpoint": endpoint})["endpoint"]["engine"] == "mlx"
+    status["active_model"] = "different"
+    assert "engine" not in environment.inference("unsloth/model")
