@@ -565,9 +565,11 @@ def build(bundle_dir, outputs_dir, out_dir, display=None, fallbacks=None, built_
             if info.task:
                 by_task.setdefault(info.task, []).append(slim_run(info, detail=True))
             model_run = slim_run(info, True)
-            engine = s(d(bundle.runs[info.uuid].get("endpoint")).get("engine"))
-            if engine:
-                model_run["engine"] = engine
+            endpoint = d(bundle.runs[info.uuid].get("endpoint"))
+            for key in ("provider", "engine"):
+                value = s(endpoint.get(key))
+                if value:
+                    model_run[key] = value
             by_model.setdefault(info.model, []).append(model_run)
         full_tasks = {t["id"]: t for t in cat.get("tasks") or [] if isinstance(t, dict) and s(t.get("id"))}
         for tid, task in sorted(full_tasks.items()):
