@@ -8,6 +8,7 @@ modes are never mixed in one score, so a plan lists them as separate groups.
 from __future__ import annotations
 
 import re
+import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -291,7 +292,7 @@ def has_current_run(runs_dir: Path, model: str, task_id: str, prompt_def: dict, 
 def command_line(plan: Plan, selectors: list[str], mode: str | None, area: str | None, tier: str | None,
                  harness: str | None, timeout: int | None, skip_done: bool) -> str:
     """The one-line command that repeats this plan without the questions."""
-    parts = ["crucible run", *selectors, f"--model {plan.model}"]
+    parts = ["crucible run", *selectors, f"--model {shlex.quote(plan.model)}"]
     parts += [f"--mode {mode}"] if mode else []
     parts += [f"--area {area}"] if area else []
     parts += [f"--tier {tier}"] if tier else []

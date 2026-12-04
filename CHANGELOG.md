@@ -12,6 +12,11 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.22.0 (2026-12-04)
+
+- List Unsloth models from disk by source and load the selected model at a verified 32,768-token context.
+  The wizard uses model-default reasoning and Pi for Unsloth agentic tasks.
+
 ## 3.21.0 (2026-12-04)
 
 - Read provider settings and API keys from a local `.env` file. Exported variables take precedence.

@@ -12,6 +12,7 @@ import json
 import mimetypes
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -107,8 +108,91 @@ def unsloth_models() -> list[dict]:
     return _get_json(f"{UNSLOTH_BASE_URL}/models", headers=unsloth_headers()).get("data", [])
 
 
+UNSLOTH_SOURCES = {
+    "hf_cache": "hugging-face-cache",
+    "lmstudio": "lmstudio",
+    "ollama": "ollama",
+    "models_dir": "studio-models",
+    "unsloth": "studio-exports",
+}
+
+
+def unsloth_inventory() -> dict[str, dict]:
+    """Source-qualified picker IDs mapped to Studio's load references."""
+    base = UNSLOTH_BASE_URL.removesuffix("/v1")
+    try:
+        rows = _get_json(f"{base}/api/hub/local", headers=unsloth_headers()).get("models", [])
+    except (OSError, ValueError):
+        return {}  # Older Studio versions can still expose the inference catalog.
+    entries = {}
+    for row in rows:
+        source = UNSLOTH_SOURCES.get(row.get("source"))
+        model_id = row.get("model_id") or row.get("display_name")
+        chat = (row.get("capabilities") or {}).get("can_chat")
+        if (source and model_id and row.get("load_id") and chat is not False
+                and row.get("task") in (None, "text-generation", "image-text-to-text")):
+            entries[f"{source}/{model_id}"] = row
+    return entries
+
+
 def catalog_unsloth() -> list[tuple[str, str]]:
-    return [(m["id"], "loaded" if m.get("loaded") else "") for m in unsloth_models() if m.get("id")]
+    models = unsloth_models()
+    resident = [(m["id"], "loaded") for m in models if m.get("id") and m.get("loaded")]
+    inventory = unsloth_inventory()
+    candidates = [(value, "on disk · " + value.split("/", 1)[0]) for value in sorted(inventory)]
+    covered = {m.get("model_id") for m in inventory.values()}
+    return resident + candidates + [
+        (m["id"], "") for m in models if m.get("id") and not m.get("loaded") and m["id"] not in covered
+    ]
+
+
+def prepare_unsloth(model_id: str, context: int, approve_load: Callable[[str], bool]) -> str | None:
+    """Resolve the selected store to a ready API model at the required context."""
+    models = unsloth_models()
+    resident = next((m for m in models if m.get("id") == model_id and m.get("loaded")), None)
+    if resident:
+        if (resident.get("context_length") or 0) < context:
+            actual = resident.get("context_length")
+            detail = f"{actual:,} tokens" if actual else "an unreported context"
+            raise RuntimeError(f"{model_id} is loaded with {detail}. Reload it in Unsloth with at least {context:,} tokens.")
+        return model_id
+
+    source = unsloth_inventory().get(model_id)
+    listed_id = source.get("model_id") if source else model_id
+    catalog_entry = next((m for m in models if m.get("id") == listed_id), None)
+    if not source and not catalog_entry:
+        raise RuntimeError(f"Unsloth did not list {model_id}. Pick an installed model from the wizard.")
+    payload = {"model_path": source["load_id"] if source else model_id,
+               "max_seq_length": context, "use_saved_settings": True}
+    # A cache entry addressed by repository needs its installed quant to avoid selecting a new download.
+    if (not source or source.get("source") == "hf_cache") and catalog_entry and catalog_entry.get("quant"):
+        payload["gguf_variant"] = catalog_entry["quant"]
+    if not approve_load(f"Load {model_id} in Unsloth with {context:,} tokens? This may replace the current model."):
+        return None
+    print(f"  Loading {model_id} in Unsloth…", flush=True)
+    base = UNSLOTH_BASE_URL.removesuffix("/v1")
+    request = urllib.request.Request(f"{base}/api/inference/load", data=json.dumps(payload).encode(),
+                                     headers={**unsloth_headers(), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            loaded = json.load(response)
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.load(exc).get("detail")
+        except (ValueError, OSError, AttributeError):
+            detail = None
+        message = str(detail).strip().partition("\n")[0][:240] if detail else exc.reason
+        raise RuntimeError(f"Unsloth load returned HTTP {exc.code}: {message}") from exc
+    ids = {payload["model_path"], loaded.get("model"), loaded.get("display_name")} - {None}
+    matches = [m for m in unsloth_models() if m.get("loaded") and m.get("id") in ids]
+    exact = next((m for m in matches if m["id"] == loaded.get("model")), None)
+    if not exact and len(matches) != 1:
+        raise RuntimeError(f"Unsloth did not report a unique loaded inference ID for {model_id}.")
+    ready = exact or matches[0]
+    if (ready.get("context_length") or 0) < context:
+        raise RuntimeError(f"{ready['id']} reports {ready.get('context_length')} context tokens after loading. "
+                           f"This run needs {context:,}.")
+    return ready["id"]
 
 
 def fetch_unsloth_models() -> list[str]:
@@ -383,6 +467,7 @@ class Provider:
     fuzzy_match: bool                           # False: exact name only
     empty_hint: str
     catalog: Callable[[], list[tuple[str, str]]]   # (model_id, detail) for the picker; raises if unreachable
+    prepare: Callable[[str, int, Callable[[str], bool]], str | None] | None = None
 
 
 # Lambdas look the functions up at call time, so tests can patch them.
@@ -397,7 +482,7 @@ PROVIDERS: dict[str, Provider] = {p.name: p for p in (
              catalog=lambda: catalog_lmstudio()),
     Provider("unsloth", fetch_unsloth_models, _call_unsloth, fuzzy_match=False,
              empty_hint="Start Unsloth Studio, load a model, and set UNSLOTH_API_KEY.",
-             catalog=catalog_unsloth),
+             catalog=catalog_unsloth, prepare=prepare_unsloth),
     Provider("openrouter", lambda: fetch_openrouter_models(),
              lambda *a: _call_openrouter(*a), fuzzy_match=True,
              empty_hint="No openrouter models found (check OPENROUTER_API_KEY).",

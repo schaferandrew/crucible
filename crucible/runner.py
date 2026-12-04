@@ -83,10 +83,27 @@ def min_context(agent: Agent, reasoning: str = "default") -> int:
     return MIN_CHAT_CONTEXT_NO_REASONING if reasoning == "off" else MIN_CHAT_CONTEXT
 
 
+def prepare_model(model: str, approve_load) -> str | None:
+    """Prepare a provider that requires an explicit load before inference."""
+    try:
+        provider, model_id = providers.split_model(model)
+    except ValueError:
+        return model  # Some agent harnesses handle providers outside Crucible.
+    if provider.prepare is None:
+        return model
+    try:
+        ready = provider.prepare(model_id, MIN_CHAT_CONTEXT, approve_load)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise RunRefused(f"Could not prepare {model}: {exc}") from exc
+    return f"{provider.name}/{ready}" if ready else None
+
+
 def _context_problem(agent: Agent, model: str | None, reasoning: str = "default") -> str | None:
     """Refuse runs on a local server whose loaded context is too small for the run to finish."""
     loaded = environment.inference(model).get("context_length")
     need = min_context(agent, reasoning)
+    if loaded is None and (model or "").startswith("unsloth/"):
+        return f"Unsloth does not report a loaded context for {model}; expected at least {need:,} tokens."
     if loaded is None or loaded >= need:
         return None
     why = ("agent harnesses need" if agent.uses_workspace
@@ -420,7 +437,10 @@ def main() -> None:
 
     if not args.test or not args.model:
         from crucible.wizard import run_wizard
-        answer = run_wizard(args)
+        try:
+            answer = run_wizard(args)
+        except RunRefused as exc:
+            parser.exit(1, f"{exc}\n")
         if not answer:
             return
         plan, extra = answer
@@ -430,6 +450,15 @@ def main() -> None:
             tests = planner.select(args.test, args.mode, args.area, args.tier)
         except ValueError as exc:
             parser.error(str(exc))
+        if args.model.startswith("unsloth/"):
+            if args.reasoning not in (None, "default") or args.agent not in (None, "pi"):
+                parser.error("Unsloth uses Pi for agentic tasks and the model’s default reasoning.")
+            args.agent = args.agent or "pi"
+        if tests:
+            try:
+                args.model = prepare_model(args.model, lambda _: True)
+            except RunRefused as exc:
+                parser.exit(1, f"{exc}\n")
         plan = planner.build(args.model, tests, args.agent, args.timeout, args.skip_done, args.output, args.allow_long,
                              args.reasoning or "default")
         if args.timeout and args.timeout > planner.MAX_TIMEOUT and not args.allow_long:
