@@ -34,12 +34,13 @@ npm install -g --ignore-scripts @earendil-works/pi-coding-agent # pi
 
 ## Providers
 
-Models are named `provider/model`. Crucible talks to three providers itself, for chat tasks and model lists:
+Models are named `provider/model`. Crucible talks to these providers itself, for chat tasks and model lists:
 
 | Provider | Model names | Setup |
 |---|---|---|
 | LM Studio | `lmstudio/qwen/qwen3.5-9b` | Start LM Studio's local server (default `http://127.0.0.1:1234/v1`; override with `LMSTUDIO_BASE_URL`). Models served over **LM Link** from another machine work the same way, and runs record that the weights were remote. |
 | Ollama | `ollama/qwen3:30b-a3b` | Run Ollama (default `http://localhost:11434`; override with `OLLAMA_BASE_URL`). |
+| Unsloth | `unsloth/<model-id>` | Start Unsloth Studio or Desktop, load the model, and set `UNSLOTH_API_KEY`. Runs use the model's default reasoning. The Studio URL defaults to `http://127.0.0.1:8888`; override with `UNSLOTH_STUDIO_URL`. Use Pi for agentic tasks. |
 | OpenRouter | `openrouter/moonshotai/kimi-k2.6` | Set `OPENROUTER_API_KEY`. Billed cost is read from the key's usage, so don't share the key with other jobs while a run is going. |
 
 Agentic tasks hand the model name to the harness, so anything the harness supports also works there, such as opencode's own `opencode/<model>` free models.
@@ -56,7 +57,7 @@ uv run crucible run
 
 With no arguments, `crucible run` asks what to run, one question at a time:
 
-1. **Which model?** A type-to-filter picker over every provider's live model list (OpenRouter, LM Studio, Ollama, fetched when it opens), with models loaded in LM Studio and models you've run before at the top. Type words to narrow it (`kimi k3`), ↑/↓ to move, Tab to complete, Enter to pick; a full `provider/model` that isn't listed works too. `--provider lmstudio` or a bare `--model qwen3.5` opens the same picker, narrowed.
+1. **Which model?** A type-to-filter picker over every provider's live model list (fetched when it opens), with models loaded in LM Studio and models you've run before at the top. Type words to narrow it (`kimi k3`), ↑/↓ to move, Tab to complete, Enter to pick; a full `provider/model` that isn't listed works too. `--provider lmstudio` or a bare `--model qwen3.5` opens the same picker, narrowed.
 2. **What to run?** Everything, Chat tasks, Agentic tasks, or individual tasks (type slugs, with completion).
 3. **Which area and tier?** For a section, narrow to an area (Writing, Coding, ...) and a tier (Spark, Temper, Forge), or keep them all.
 4. **Which agent harness?** Only asked when agentic tests are included: opencode or pi.
@@ -158,7 +159,7 @@ Watch mode opens the agent's TUI in the workspace so you can see the model work 
 ### Harness notes
 
 - **opencode** runs headless with `opencode run`; its session is exported into the run directory. Each run gets its own opencode data directory, so parallel runs don't fight over opencode's database.
-- **pi** runs with `--no-extensions` plus crucible's per-run extension, and writes its session into the run directory, so `~/.pi/agent` is never modified. `ollama/` and `lmstudio/` models are registered with pi for the run; anything else is handed to pi as-is with its usual API-key env vars.
+- **pi** runs with `--no-extensions` plus crucible's per-run extension, and writes its session into the run directory, so `~/.pi/agent` is never modified. `ollama/`, `lmstudio/` and `unsloth/` models are registered with pi for the run; anything else is handed to pi as-is with its usual API-key env vars.
 - **direct** streams one completion from the provider and records tokens, time to first token and cost. A task's `images:` (files under `fixtures/`) are attached to the prompt as image parts; only direct sends them, and the model needs vision to read them.
 
 ### Task versions and suites

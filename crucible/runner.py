@@ -400,7 +400,7 @@ def main() -> None:
     parser.add_argument("--mode", choices=list(planner.MODES), help="Only chat or only agentic tests")
     parser.add_argument("--area", help="Only this area")
     parser.add_argument("--tier", choices=list(planner.TIERS), help="Only this tier")
-    parser.add_argument("--provider", "-p", help="Model provider (ollama, openrouter, lmstudio)")
+    parser.add_argument("--provider", "-p", help="Model provider (ollama, openrouter, lmstudio, unsloth)")
     parser.add_argument("--model", "-m", help="Model name (e.g. qwen3.5:9b-mlx) or provider/model")
     parser.add_argument("--agent", choices=list(AGENTS),
                         help="Harness for agentic tests (default: opencode); chat tests always use direct")

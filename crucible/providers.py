@@ -1,4 +1,4 @@
-"""Model providers crucible talks to directly: Ollama, LM Studio, OpenRouter.
+"""Model providers crucible talks to directly: Ollama, LM Studio, Unsloth, OpenRouter.
 
 One table (PROVIDERS) says, per provider, how to list its models, whether
 model lookups match exactly or fuzzily, and how to stream a completion. It
@@ -21,6 +21,18 @@ from typing import Callable
 LMSTUDIO_BASE_URL = os.environ.get("LMSTUDIO_BASE_URL", "http://127.0.0.1:1234/v1")
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+def unsloth_base_url() -> str:
+    url = os.environ.get("UNSLOTH_STUDIO_URL", "http://127.0.0.1:8888").rstrip("/")
+    return url if url.endswith("/v1") else f"{url}/v1"
+
+
+def unsloth_headers() -> dict[str, str]:
+    key = os.environ.get("UNSLOTH_API_KEY")
+    if not key:
+        raise RuntimeError("Set UNSLOTH_API_KEY to an API key from Unsloth Studio")
+    return {"Authorization": f"Bearer {key}"}
 
 
 # --------------------------------------------------------------------------
@@ -90,6 +102,21 @@ def catalog_lmstudio() -> list[tuple[str, str]]:
         ctx = _context(m.get("loaded_context_length") if loaded else m.get("max_context_length"))
         out.append((m["id"], " · ".join(x for x in ("loaded" if loaded else "", ctx) if x)))
     return out
+
+
+def unsloth_models() -> list[dict]:
+    return _get_json(f"{unsloth_base_url()}/models", headers=unsloth_headers()).get("data", [])
+
+
+def catalog_unsloth() -> list[tuple[str, str]]:
+    return [(m["id"], "loaded" if m.get("loaded") else "") for m in unsloth_models() if m.get("id")]
+
+
+def fetch_unsloth_models() -> list[str]:
+    try:
+        return [model for model, _ in catalog_unsloth()]
+    except Exception:
+        return []
 
 
 def catalog_openrouter() -> list[tuple[str, str]]:
@@ -330,6 +357,12 @@ def _call_lmstudio(model_id: str, prompt: str, timeout: int = 300, extra: dict |
                                    extra={"temperature": 0.2, **(extra or {})}, images=images)
 
 
+def _call_unsloth(model_id: str, prompt: str, timeout: int = 300, extra: dict | None = None,
+                  images: list[Path] | None = None) -> dict:
+    return _call_openai_compatible(unsloth_base_url(), model_id, prompt, timeout,
+                                   headers=unsloth_headers(), extra=extra, images=images)
+
+
 def _call_openrouter(model_id: str, prompt: str, timeout: int = 300, extra: dict | None = None,
                      images: list[Path] | None = None) -> dict:
     api_key = os.environ.get("OPENROUTER_API_KEY")
@@ -363,6 +396,9 @@ PROVIDERS: dict[str, Provider] = {p.name: p for p in (
              lambda *a: _call_lmstudio(*a), fuzzy_match=True,
              empty_hint="No LM Studio models found. Start LM Studio and load a model first.",
              catalog=lambda: catalog_lmstudio()),
+    Provider("unsloth", fetch_unsloth_models, _call_unsloth, fuzzy_match=False,
+             empty_hint="Start Unsloth Studio, load a model, and set UNSLOTH_API_KEY.",
+             catalog=catalog_unsloth),
     Provider("openrouter", lambda: fetch_openrouter_models(),
              lambda *a: _call_openrouter(*a), fuzzy_match=True,
              empty_hint="No openrouter models found (check OPENROUTER_API_KEY).",

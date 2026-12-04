@@ -377,11 +377,22 @@ def ollama_artifact(model_id: str) -> str | None:
     return "/".join(parts[1:3]) if len(parts) == 3 and parts[0] in ("hf.co", "huggingface.co") else None
 
 
+def _unsloth(model_id: str, device: bool = True) -> dict:
+    try:
+        entry = next((m for m in providers.unsloth_models() if m.get("id") == model_id), {})
+    except Exception:
+        return {}
+    return {"context_length": entry.get("context_length") if entry.get("loaded") else None,
+            "max_context_length": entry.get("native_context_length") or entry.get("max_context_length"),
+            "quantization": entry.get("quant")}
+
+
 PROVIDER_BASE_URLS = {
+    "unsloth": providers.unsloth_base_url,
     "lmstudio": lambda: providers.LMSTUDIO_BASE_URL,
     "ollama": lambda: providers.OLLAMA_BASE_URL,
 }
-PROVIDER_DETAILS = {"lmstudio": _lmstudio, "ollama": _ollama}
+PROVIDER_DETAILS = {"lmstudio": _lmstudio, "ollama": _ollama, "unsloth": _unsloth}
 
 
 def inference(model: str | None, device: bool = True) -> dict:

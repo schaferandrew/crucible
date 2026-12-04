@@ -31,7 +31,7 @@ SCALE = 10
 
 # Fixed namespace for every UUIDv5 crucible derives (legacy runs and machines)
 NAMESPACE = uuid.UUID("6f0c1d2e-8a4b-5c3d-9e7f-c7a1b5e0d3f9")
-LOCAL_PROVIDERS = ("lmstudio", "ollama")
+LOCAL_PROVIDERS = ("lmstudio", "ollama", "unsloth")
 DATE_SUFFIX = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{8})$")
 # LM Studio addresses one loaded variant as model@quant (qwen/qwen3.6-35b-a3b@6bit)
 VARIANT_SUFFIX = re.compile(r"@[^/]+$")
@@ -42,7 +42,7 @@ FORMAT_TAG = re.compile(r"[-_](mlx|gguf)$", re.I)
 BIT_TAG = re.compile(r"[@-](\d+)bit$", re.I)
 
 
-def clean_base_model(model_id: str | None) -> tuple[str | None, str | None, str | None, str | None]:
+def clean_base_model(model_id: str | None, *, provider: str | None = None) -> tuple[str | None, str | None, str | None, str | None]:
     """A model key split into (base, format, quant, publisher), keeping what names the model.
 
     Strips only what never names it: the provider prefix (lmstudio/, ollama/, openrouter/), a date
@@ -60,7 +60,7 @@ def clean_base_model(model_id: str | None) -> tuple[str | None, str | None, str 
         return None, None, None, None
     name = model_id
     prefix, _, rest = name.partition("/")
-    if prefix in PROVIDER_PREFIXES and rest:
+    if rest and (prefix in PROVIDER_PREFIXES or prefix == provider):
         name = rest
     name = name.lstrip("~")
     if name.endswith(":free"):
@@ -172,9 +172,9 @@ def normalize_quant(quant: str | None) -> str | None:
     return f"mlx-{q}" if re.fullmatch(r"\d+bit", q) else q
 
 
-def implied_variant(model: str | None, quant: str | None) -> dict:
+def implied_variant(model: str | None, quant: str | None, *, provider: str | None = None) -> dict:
     """publisher and format where the model key or quant name says them; None where they don't."""
-    _, fmt, _, publisher = clean_base_model(model)
+    _, fmt, _, publisher = clean_base_model(model, provider=provider)
     key = (base_model(model) or "").lower()
     if fmt is None:
         if publisher == "mlx-community" or re.search(r"[-:_]mlx\b", key) or re.fullmatch(r"\d+bit", str(quant or "").lower()):
@@ -188,8 +188,9 @@ def model_record(model: str | None, reasoning: str, resolved: str | None, infere
                  variant: dict | None = None, resolved_source: str | None = None) -> dict:
     inference = inference or {}
     variant = variant or {}
-    base, _, quant_from_key, _ = clean_base_model(model)
-    implied = implied_variant(model, inference.get("quantization"))
+    provider = inference.get("provider")
+    base, _, quant_from_key, _ = clean_base_model(model, provider=provider)
+    implied = implied_variant(model, inference.get("quantization"), provider=provider)
     cloud = where(model, inference) == "cloud"
     publisher = variant.get("publisher") or inference.get("publisher") or implied["publisher"]
     if publisher is None and cloud and base and "/" in base:

@@ -1,0 +1,43 @@
+from crucible import environment, providers
+from crucible.agents.pi import pi_config
+
+
+def test_unsloth_catalog_and_pi_use_the_configured_endpoint(monkeypatch):
+    monkeypatch.setenv("UNSLOTH_STUDIO_URL", "https://studio.example.com/v1/")
+    monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
+
+    def get_json(url, headers):
+        assert url == "https://studio.example.com/v1/models"
+        assert headers == {"Authorization": "Bearer test-key"}
+        return {"data": [{"id": "vendor/model", "loaded": True, "context_length": 32768, "quant": "Q4_K_M"}]}
+
+    monkeypatch.setattr(providers, "_get_json", get_json)
+    assert providers.catalog_unsloth() == [("vendor/model", "loaded")]
+    model = "unsloth/vendor/model"
+    inference = environment.inference(model)
+    assert inference["provider"] == "unsloth"
+    assert inference["same_machine"] is False
+    assert inference["quantization"] == "Q4_K_M"
+
+    flags, config = pi_config(model, [])
+    assert flags == ["--model", model]
+    settings = config["providers"]["unsloth"]
+    assert settings["baseUrl"] == "https://studio.example.com/v1"
+    assert settings["apiKey"] == "$UNSLOTH_API_KEY"
+    assert settings["models"] == [{"id": "vendor/model", "contextWindow": 32768, "maxTokens": 16384}]
+
+
+def test_unsloth_direct_stream_uses_default_url_and_bearer_auth(monkeypatch):
+    monkeypatch.delenv("UNSLOTH_STUDIO_URL", raising=False)
+    monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
+
+    def complete(url, model_id, prompt, timeout, *, headers, extra, images):
+        assert url == "http://127.0.0.1:8888/v1"
+        assert (model_id, prompt, timeout) == ("vendor/model", "prompt", 30)
+        assert headers == {"Authorization": "Bearer test-key"}
+        assert not extra
+        assert images is None
+        return {"text": "answer"}
+
+    monkeypatch.setattr(providers, "_call_openai_compatible", complete)
+    assert providers.complete("unsloth/vendor/model", "prompt", 30) == {"text": "answer"}

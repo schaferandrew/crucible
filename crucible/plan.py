@@ -306,6 +306,8 @@ def command_line(plan: Plan, selectors: list[str], mode: str | None, area: str |
 def reasoning_problem(plan: Plan) -> str | None:
     """Why this plan can't run at its reasoning level (a harness that can't set it), or None."""
     from crucible.agents import AGENTS
+    if (plan.model or "").startswith("unsloth/") and plan.reasoning != "default":
+        return "Unsloth currently uses the model default. Run with --reasoning default."
     stuck = sorted({s.harness for s in plan.steps if plan.reasoning not in AGENTS[s.harness].reasoning_levels})
     if not stuck:
         return None
