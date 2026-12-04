@@ -14,7 +14,7 @@ def test_unsloth_catalog_and_pi_use_the_configured_endpoint(monkeypatch):
         return {"data": [{"id": "vendor/model", "loaded": True, "context_length": 32768, "quant": "Q4_K_M"}]}
 
     monkeypatch.setattr(providers, "_get_json", get_json)
-    assert providers.catalog_unsloth() == [("vendor/model", "loaded")]
+    assert providers.catalog_unsloth() == [("vendor/model", "loaded · Q4_K_M · 32k ctx")]
     model = "unsloth/vendor/model"
     inference = environment.inference(model)
     assert inference["provider"] == "unsloth"
@@ -115,3 +115,22 @@ def test_unsloth_refuses_an_unverified_or_small_resident_context(monkeypatch):
                             lambda: [{"id": "model", "loaded": True, "context_length": context}])
         with pytest.raises(RuntimeError, match="32,768"):
             providers.prepare_unsloth("model", 32768, lambda _: pytest.fail("resident model must not reload"))
+
+
+def test_unsloth_catalog_recovers_missing_loaded_quants(monkeypatch):
+    monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
+    monkeypatch.setattr(providers, "unsloth_models", lambda: [
+        {"id": "Imported GGUF", "loaded": True, "context_length": 32768},
+        {"id": "Example-MLX-4bit", "loaded": True, "context_length": 65536},
+    ])
+    monkeypatch.setattr(providers, "unsloth_inventory", lambda: {
+        "lmstudio/vendor/gguf": {"load_id": "ref:gguf", "display_name": "Imported GGUF"},
+    })
+    monkeypatch.setattr(providers, "_get_json", lambda *args, **kwargs: {
+        "active_model": "ref:gguf", "gguf_variant": "Q4_K_M",
+    })
+
+    assert providers.catalog_unsloth()[:2] == [
+        ("Imported GGUF", "loaded · Q4_K_M · 32k ctx"),
+        ("Example-MLX-4bit", "loaded · 4bit · 65k ctx"),
+    ]

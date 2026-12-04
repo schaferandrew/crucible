@@ -87,7 +87,7 @@ class TestCatalog(unittest.TestCase):
         cat = self.catalog({"ollama": _provider(_offline),
                             "lmstudio": _provider(lambda: [("a", "loaded"), ("b", "")])},
                            ["ollama", "lmstudio"], pinned=[("lmstudio/b", "run before")])
-        self.assertEqual(cat.items(), [("lmstudio/b", "run before"), ("lmstudio/a", "loaded")])
+        self.assertEqual(cat.items(), [("lmstudio/a", "loaded"), ("lmstudio/b", "run before")])
         self.assertIn("ollama: offline", cat.summary())
 
     def test_fetched_lists_are_cached_and_shown_before_the_refresh(self):
@@ -121,3 +121,16 @@ class TestCatalog(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_picker_distinguishes_serving_provider_local_source_and_weights_publisher():
+    display, detail, _ = model_picker._display_model(
+        "unsloth/lmstudio/unsloth/Qwen4-GGUF", "on disk · lmstudio", set()
+    )
+    assert display == "Unsloth  |  Qwen4-GGUF"
+    assert detail == "on disk · LM Studio files · weights by unsloth"
+    display, detail, _ = model_picker._display_model(
+        "unsloth/unsloth/Qwen4-GGUF", "loaded · UD-Q6_K · 32k ctx", set()
+    )
+    assert display == "Unsloth  |  Qwen4-GGUF"
+    assert detail == "loaded · UD-Q6_K · 32k ctx · weights by unsloth"
