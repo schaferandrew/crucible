@@ -189,8 +189,9 @@ def model_record(model: str | None, reasoning: str, resolved: str | None, infere
     inference = inference or {}
     variant = variant or {}
     provider = inference.get("provider")
-    base, _, quant_from_key, _ = clean_base_model(model, provider=provider)
-    implied = implied_variant(model, inference.get("quantization"), provider=provider)
+    canonical = inference.get("canonical_model") or model
+    base, _, quant_from_key, _ = clean_base_model(canonical, provider=provider)
+    implied = implied_variant(canonical, inference.get("quantization"), provider=provider)
     cloud = where(model, inference) == "cloud"
     publisher = variant.get("publisher") or inference.get("publisher") or implied["publisher"]
     if publisher is None and cloud and base and "/" in base:

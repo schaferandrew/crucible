@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -382,9 +383,27 @@ def _unsloth(model_id: str, device: bool = True) -> dict:
         entry = next((m for m in providers.unsloth_models() if m.get("id") == model_id), {})
     except Exception:
         return {}
-    return {"context_length": entry.get("context_length") if entry.get("loaded") else None,
+    loaded = entry.get("loaded")
+    info = {"context_length": entry.get("context_length") if loaded else None,
             "max_context_length": entry.get("native_context_length") or entry.get("max_context_length"),
             "quantization": entry.get("quant")}
+    if not loaded or info["quantization"]:
+        return info
+
+    # Local files can be served under a shard filename, without a quant in /v1/models.
+    base = providers.unsloth_base_url().removesuffix("/v1")
+    try:
+        status = providers._get_json(f"{base}/api/inference/status", headers=providers.unsloth_headers())
+    except Exception:
+        return info
+    if status.get("active_model") == model_id and status.get("is_gguf"):
+        quant = status.get("gguf_variant")
+        info.update(format="gguf", quantization=quant)
+        if quant:
+            stem = re.sub(r"(?:-\d{5}-of-\d{5}(?:\.gguf)?|\.gguf)$", "", model_id, flags=re.I)
+            if stem.lower().endswith(f"-{quant}".lower()):
+                info["canonical_model"] = stem[:-(len(quant) + 1)]
+    return info
 
 
 PROVIDER_BASE_URLS = {

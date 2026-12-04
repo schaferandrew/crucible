@@ -41,3 +41,25 @@ def test_unsloth_direct_stream_uses_default_url_and_bearer_auth(monkeypatch):
 
     monkeypatch.setattr(providers, "_call_openai_compatible", complete)
     assert providers.complete("unsloth/vendor/model", "prompt", 30) == {"text": "answer"}
+
+
+def test_unsloth_local_gguf_records_quant_without_using_shard_as_model_base(monkeypatch):
+    from crucible import runrecord
+
+    model_id = "Example-UD-IQ2_XS-00001-of-00002"
+    monkeypatch.delenv("UNSLOTH_STUDIO_URL", raising=False)
+    monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
+    monkeypatch.setattr(providers, "unsloth_models", lambda: [{"id": model_id, "loaded": True}])
+
+    def get_json(url, headers):
+        assert url == "http://127.0.0.1:8888/api/inference/status"
+        assert headers == {"Authorization": "Bearer test-key"}
+        return {"active_model": model_id, "is_gguf": True, "gguf_variant": "UD-IQ2_XS"}
+
+    monkeypatch.setattr(providers, "_get_json", get_json)
+    model = f"unsloth/{model_id}"
+    record = runrecord.model_record(model, "default", None, environment.inference(model))
+    assert record["id"] == model
+    assert record["base"] == "Example"
+    assert record["format"] == "gguf"
+    assert record["quant"] == "UD-IQ2_XS"
