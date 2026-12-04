@@ -54,9 +54,14 @@ class DirectAgent(Agent):
             return ("this test requires tool access; refusing to run it directly. "
                     "Use an agent harness (--agent opencode or pi).")
         try:
-            providers.split_model(model or "")
+            provider, _ = providers.split_model(model or "")
         except ValueError as exc:
             return f"direct mode needs a provider crucible can call: {exc}"
+        if provider.name == "unsloth":
+            try:
+                providers.unsloth_headers()
+            except RuntimeError as exc:
+                return str(exc)
         missing = missing_images(image_names(prompt_def))
         if missing:
             return "image not found under fixtures/: " + ", ".join(missing)

@@ -278,6 +278,9 @@
             "null"
           ]
         },
+        "engine": {
+          "type": ["string", "null"]
+        },
         "served_via": {
           "type": [
             "string",

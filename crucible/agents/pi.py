@@ -7,7 +7,7 @@ config is never touched:
   directory for both headless and watch runs, and is the single source for
   session.json, the transcript and token counts.
 - -e pi_extension.ts (+ --no-extensions for hermetic runs): registers local
-  providers (ollama, LM Studio) and bridges declared MCP servers into native
+  providers (Ollama, LM Studio, Unsloth) and bridges declared MCP servers into native
   pi tools, configured via the CRUCIBLE_PI_CONFIG env var.
 - PI_CODING_AGENT_DIR points at a private <run>/pi-agent directory, so pi reads
   no auth.json, models.json or settings.json (and no installed packages) from
@@ -24,7 +24,7 @@ import json
 import os
 from pathlib import Path
 
-from crucible import environment
+from crucible import environment, providers
 from crucible.agents.base import TASK_INSTRUCTION, Agent, Launch, RunContext, mcp_server_commands
 from crucible.session import write_normalized
 
@@ -49,7 +49,7 @@ def pi_config(model: str | None, mcp_servers: list[str],
     """Model CLI flags and CRUCIBLE_PI_CONFIG payload for a run.
 
     - None                -> pi's own default model/provider
-    - ollama/<m>, lmstudio/<m> -> provider registered by the extension, with
+    - ollama/<m>, lmstudio/<m>, unsloth/<m> -> provider registered by the extension, with
       the context window the server actually loaded (pi otherwise assumes
       the extension's 128k default and never compacts before overflowing)
     - anything else (openrouter/<vendor>/<m>, anthropic/<m>, ...) -> passed
@@ -60,14 +60,16 @@ def pi_config(model: str | None, mcp_servers: list[str],
     flags: list[str] = []
     if model:
         provider, _, model_id = model.partition("/")
-        if provider in LOCAL_PROVIDERS and model_id:
+        if model_id and (provider in LOCAL_PROVIDERS or provider == "unsloth"):
+            settings = ({"baseUrl": providers.unsloth_base_url(), "apiKey": "$UNSLOTH_API_KEY"}
+                        if provider == "unsloth" else LOCAL_PROVIDERS[provider])
             model_def: dict = {"id": model_id}
             loaded = environment.PROVIDER_DETAILS[provider](model_id).get("context_length")
             if loaded:
                 model_def["contextWindow"] = loaded
                 model_def["maxTokens"] = min(16384, loaded // 2)
             config["providers"] = {provider: {
-                **LOCAL_PROVIDERS[provider],
+                **settings,
                 "api": "openai-completions",
                 "compat": {"supportsDeveloperRole": False, "supportsReasoningEffort": False},
                 "models": [model_def],
@@ -163,6 +165,8 @@ class PiAgent(Agent):
     reasoning_levels = ("default", "off", "low", "medium", "high")  # passed as --thinking
 
     def validate(self, model: str | None, prompt_def: dict) -> str | None:
+        if model and model.startswith("unsloth/") and not os.environ.get("UNSLOTH_API_KEY"):
+            return "UNSLOTH_API_KEY required for Unsloth models"
         if model and model.startswith("openrouter/") and not os.environ.get("OPENROUTER_API_KEY"):
             return "OPENROUTER_API_KEY required for openrouter models with pi"
         return None

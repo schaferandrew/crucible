@@ -12,6 +12,12 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.20.0 (2026-12-03)
+
+- Add Unsloth Studio for model discovery, direct chat benchmarks, and Pi agentic runs. Configure it
+  with `UNSLOTH_API_KEY` and optionally `UNSLOTH_STUDIO_URL`. Runs include the inference engine
+  when Unsloth reports a matching active llama.cpp or MLX backend.
+
 ## 3.19.2 (2026-12-03)
 
 - Fix the interactive run picker crashing on saved run records and restore recent model suggestions.

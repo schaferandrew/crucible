@@ -31,7 +31,7 @@ UNRECORDED = "unrecorded"
 
 GGUF_QUANT = re.compile(r"^i?q\d(_[a-z0-9]+)*$", re.IGNORECASE)
 MLX_QUANT = re.compile(r"^(mlx-)?\d+bit$", re.IGNORECASE)
-LOCAL_PROVIDERS = ("lmstudio", "ollama")
+LOCAL_PROVIDERS = ("lmstudio", "ollama", "unsloth")
 
 
 def slug(text, keep_slash: bool = False) -> str:
