@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import platform
-import re
 import shutil
 import socket
 import subprocess
@@ -378,45 +377,12 @@ def ollama_artifact(model_id: str) -> str | None:
     return "/".join(parts[1:3]) if len(parts) == 3 and parts[0] in ("hf.co", "huggingface.co") else None
 
 
-def _unsloth(model_id: str, device: bool = True) -> dict:
-    try:
-        entry = next((m for m in providers.unsloth_models() if m.get("id") == model_id), {})
-    except Exception:
-        return {}
-    loaded = entry.get("loaded")
-    info = {"context_length": entry.get("context_length") if loaded else None,
-            "max_context_length": entry.get("native_context_length") or entry.get("max_context_length"),
-            "quantization": entry.get("quant")}
-    if not loaded:
-        return info
-
-    # Studio reports the active backend separately from the model catalog.
-    base = providers.UNSLOTH_BASE_URL.removesuffix("/v1")
-    try:
-        status = providers._get_json(f"{base}/api/inference/status", headers=providers.unsloth_headers())
-    except Exception:
-        return info
-    if status.get("active_model") != model_id:
-        return info
-    if status.get("is_mlx") is True:
-        info["engine"] = "mlx"
-    elif status.get("is_gguf") is True:
-        info["engine"] = "llama.cpp"
-        quant = status.get("gguf_variant") or info["quantization"]
-        info.update(format="gguf", quantization=quant)
-        if quant:
-            stem = re.sub(r"(?:-\d{5}-of-\d{5}(?:\.gguf)?|\.gguf)$", "", model_id, flags=re.I)
-            if stem.lower().endswith(f"-{quant}".lower()):
-                info["canonical_model"] = stem[:-(len(quant) + 1)]
-    return info
-
-
 PROVIDER_BASE_URLS = {
     "unsloth": lambda: providers.UNSLOTH_BASE_URL,
     "lmstudio": lambda: providers.LMSTUDIO_BASE_URL,
     "ollama": lambda: providers.OLLAMA_BASE_URL,
 }
-PROVIDER_DETAILS = {"lmstudio": _lmstudio, "ollama": _ollama, "unsloth": _unsloth}
+PROVIDER_DETAILS = {"lmstudio": _lmstudio, "ollama": _ollama, "unsloth": providers.unsloth_inference}
 
 
 def inference(model: str | None, device: bool = True) -> dict:

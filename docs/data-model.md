@@ -46,8 +46,8 @@ published; `local` stays on the machine.
 ## Model origin
 
 `model.publisher` is who packaged the weights (`lmstudio-community`, `mlx-community`) and is part of
-the variant key. `model.origin` (`crucible/origin.py`, added in 3.6.0) is who **trained** them, read
-from the source at run time; Crucible keeps no list of labs or models.
+the variant key. `model.origin` (`crucible/origin.py`, added in 3.6.0) is who **trained** them. Crucible
+looks for provenance at run time and uses the model registry when the source leaves the maker blank.
 
 ```json
 "origin": {"maker": "qwen", "base_repo": "Qwen/Qwen3.6-35B-A3B-Base", "params": 35100000000,
@@ -74,6 +74,7 @@ Sources, in trust order; the first one that answers a field wins it:
    is `openai`), for every harness; plus `hugging_face_id` as `base_repo` when Crucible already
    fetched the model's `/models` entry in that process (opencode's pricing does).
 4. `lmstudio-key`: LM Studio's model key prefix (`qwen/qwen3.5-9b` is `qwen`).
+5. `registry`: the maker of the recorded base model or a reviewed alias in `registry/models.yaml`.
 
 A packager namespace (`origin.PACKAGERS`: mlx-community, lmstudio-community, unsloth, bartowski) is
 never a maker; the same list sets `publisher` from a model key. Everything is best effort: an
@@ -146,6 +147,11 @@ converts a published format-2 bundle into format-3 records, for runs whose folde
 another machine; runs already in DIR are skipped.
 
 ### Model names
+
+`model.id` preserves the inference address. Provider adapters can report a separate model key for
+identity resolution. For example, Unsloth Studio can serve a GGUF repo as
+`unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS`. The adapter separates the repository and quant, and the picker
+and run recorder use those same facts. Maker lookup uses the base written to the record.
 
 `model.base` is `<maker>/<model>` with only what never names the model taken off
 (`runrecord.clean_base_model`): the provider prefix, a date suffix, OpenRouter's `~` and `:free`,
