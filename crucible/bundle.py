@@ -715,8 +715,9 @@ def check_folder(to: Path, outputs: Path | None = None) -> list[str]:
     reg = check_registry(to)
     if reg is not None:
         found += [f"registry: {p}" for p in reg.problems()]
-    for kind, pattern in (("catalog", "catalog/*.json"), ("run", "runs/*/*.json"), ("score", "scores/*/*.json"),
-                          ("status", "status/*.json")):
+    status_by_uuid = {}
+    for kind, pattern in (("status", "status/*.json"), ("catalog", "catalog/*.json"),
+                          ("run", "runs/*/*.json"), ("score", "scores/*/*.json")):
         for path in sorted(to.glob(pattern)):
             rel = path.relative_to(to)
             data = runrecord.read_json(path)
@@ -728,6 +729,11 @@ def check_folder(to: Path, outputs: Path | None = None) -> list[str]:
                 # Published before every record was hashed, without an output: nothing to check it against
                 problems_here = [p for p in problems_here if not p.startswith("$.provenance.content_hash:")]
             found += [f"{rel}: {p}" for p in problems_here]
+            if kind == "status" and not problems_here:
+                if any(entry["run_uuid"] != path.stem for entry in data):
+                    found.append(f"{rel}: file name doesn't match every status entry's run_uuid")
+                else:
+                    status_by_uuid[path.stem] = data
             if kind == "run":
                 found += [f"{rel}: {p}" for p in redaction_problems(data)]
             if kind == "run" and unverifiable(data):
@@ -741,7 +747,9 @@ def check_folder(to: Path, outputs: Path | None = None) -> list[str]:
                 if ref and outputs is not None:
                     out_path = outputs / Path(ref).name
                     if not out_path.exists():
-                        found.append(f"{rel}: output {ref} is missing")
+                        mark = runrecord.effective_mark({}, status_by_uuid.get(path.stem, []))
+                        if not mark or mark[0] != "withdrawn":
+                            found.append(f"{rel}: output {ref} is missing")
                         continue
                     output = out_path.read_text(encoding="utf-8")
                 if outputs is not None or not ref:

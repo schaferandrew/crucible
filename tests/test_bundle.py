@@ -133,6 +133,39 @@ def test_check_finds_edits_and_bad_files(tmp_path):
     assert any("task.version" in p for p in found) and any("content hash" in p for p in found)
 
 
+def test_check_allows_missing_output_only_while_withdrawn(tmp_path):
+    from crucible import runrecord
+
+    runs, to = _runs(tmp_path, 1), tmp_path / "bundle"
+    outputs = to / "outputs"
+    bundle.publish(runs, to, outputs)
+    (run_dir,) = runrecord.run_dirs(runs)
+    uuid = runrecord.read(run_dir)["run_uuid"]
+    (output,) = outputs.glob("*.txt")
+    output.unlink()
+    missing = [f"runs/2026-01/{uuid}.json: output outputs/{uuid}.txt is missing"]
+    assert bundle.check_folder(to, outputs) == missing
+
+    runrecord.add_status(run_dir, uuid, withdrawn={"reason": "private output"})
+    bundle.publish(runs, to, outputs)
+    assert not output.exists()
+    assert bundle.check_folder(to, outputs) == []
+
+    output.write_text("edited output", encoding="utf-8")
+    found = bundle.check_folder(to, outputs)
+    assert len(found) == 1 and "content hash doesn't match" in found[0]
+    output.unlink()
+
+    runrecord.add_status(run_dir, uuid, invalid={"reason": "stale server"})
+    bundle.publish(runs, to, outputs)
+    assert bundle.check_folder(to, outputs) == missing
+
+    runrecord.add_status(run_dir, uuid, withdrawn={"reason": "private output"})
+    runrecord.add_status(run_dir, uuid, valid=True)
+    bundle.publish(runs, to, outputs)
+    assert bundle.check_folder(to, outputs) == missing
+
+
 def test_publish_demotes_the_previous_suite_when_a_new_one_is_cut(tmp_path):
     import json
     from crucible import suites
