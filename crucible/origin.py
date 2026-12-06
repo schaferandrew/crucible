@@ -1,8 +1,8 @@
 """Who made a model, as its own source says: the run record's `model.origin`.
 
 `model.publisher` is who packaged the weights (mlx-community, lmstudio-community) and is part of the
-variant key. `model.origin` is the lab that trained them, the repo they came from and their size, read
-from the source at run time and never looked up in a hand-kept list:
+variant key. `model.origin` is the lab that trained them, the repo they came from and their size.
+Crucible reads these from the source at run time and uses the registry for a missing maker:
 
   gguf          the GGUF file's header (general.base_model.0.*, general.organization,
                 general.parameter_count, general.size_label), when the file is on this machine
@@ -240,7 +240,8 @@ def merge(answers: list[tuple[str, dict]]) -> dict:
     return result
 
 
-def capture(model: str | None, inference: dict | None, openrouter_entry: dict | None = None) -> dict:
+def capture(model: str | None, inference: dict | None, openrouter_entry: dict | None = None,
+            *, base: str | None = None) -> dict:
     """`model.origin` for a run of `model` (provider/model), from what environment.inference captured."""
     inference = inference or {}
     provider, _, model_id = (model or "").partition("/")
@@ -255,17 +256,18 @@ def capture(model: str | None, inference: dict | None, openrouter_entry: dict | 
     if provider == "lmstudio" and model_id:
         answers.append(("lmstudio-key", from_lmstudio_key(model_id)))
     result = merge(answers)
-    if result["maker"] is None:
-        result = from_registry(model, result)
-    return result
+    if result["maker"] is not None:
+        return result
+    from crucible.runrecord import model_identity
+    return from_registry(base or model_identity(model, inference)[0], result)
 
 
-def from_registry(model: str | None, result: dict) -> dict:
+def from_registry(base: str | None, result: dict) -> dict:
     """Fill a missing maker from the registry when it knows the run's raw base (registry/models.yaml).
     The source is the last to answer, so `source` ends in "registry". Nothing happens without a registry."""
-    from crucible import registry, runrecord
+    from crucible import registry
     reg = registry.default()
-    maker = reg.maker_for_base(runrecord.clean_base_model(model)[0]) if reg and model else None
+    maker = reg.maker_for_base(base) if reg else None
     if maker is None:
         return result
     source = "registry" if result["source"] == "none" else f"{result['source']}+registry"

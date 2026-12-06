@@ -7,10 +7,12 @@ def test_unsloth_catalog_and_pi_use_the_configured_endpoint(monkeypatch):
     monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
 
     def get_json(url, headers):
+        assert headers == {"Authorization": "Bearer test-key"}
         if url.endswith("/api/hub/local"):
             return {"models": []}
+        if url.endswith("/api/inference/status"):
+            return {}
         assert url == "https://studio.example.com/v1/models"
-        assert headers == {"Authorization": "Bearer test-key"}
         return {"data": [{"id": "vendor/model", "loaded": True, "context_length": 32768, "quant": "Q4_K_M"}]}
 
     monkeypatch.setattr(providers, "_get_json", get_json)
@@ -48,7 +50,7 @@ def test_unsloth_direct_stream_uses_default_url_and_bearer_auth(monkeypatch):
 def test_unsloth_local_gguf_records_quant_without_using_shard_as_model_base(monkeypatch):
     from crucible import runrecord
 
-    model_id = "Example-UD-IQ2_XS-00001-of-00002"
+    model_id = "unsloth/Example-UD-IQ2_XS-00001-of-00002"
     monkeypatch.setattr(providers, "UNSLOTH_BASE_URL", "http://127.0.0.1:8888/v1")
     monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
     monkeypatch.setattr(providers, "unsloth_models", lambda: [{"id": model_id, "loaded": True}])
@@ -63,6 +65,7 @@ def test_unsloth_local_gguf_records_quant_without_using_shard_as_model_base(monk
     record = runrecord.model_record(model, "default", None, environment.inference(model))
     assert record["id"] == model
     assert record["base"] == "Example"
+    assert record["publisher"] == "unsloth"
     assert record["format"] == "gguf"
     assert record["quant"] == "UD-IQ2_XS"
 
@@ -80,6 +83,37 @@ def test_unsloth_records_engine_only_for_active_model(monkeypatch):
     assert run_summary({"endpoint": endpoint})["endpoint"]["engine"] == "mlx"
     status["active_model"] = "different"
     assert "engine" not in environment.inference("unsloth/model")
+
+
+def test_unsloth_quant_qualified_ids_keep_variants_of_the_same_model_separate(monkeypatch):
+    from crucible import origin, runrecord
+
+    quants = ("UD-IQ4_XS", "UD-IQ2_XS")
+    model_ids = [f"unsloth/Qwen4-35B-A3B-GGUF:{quant}" for quant in quants]
+    monkeypatch.setattr(providers, "unsloth_models", lambda: [
+        {"id": model_id, "loaded": True, "context_length": 32768} for model_id in model_ids
+    ])
+    monkeypatch.setattr(providers, "unsloth_inventory", lambda: {})
+    monkeypatch.setattr(providers, "_get_json", lambda *args, **kwargs: {
+        "active_model": model_ids[0], "is_gguf": True, "gguf_variant": quants[0],
+    })
+
+    assert providers.catalog_unsloth() == [
+        (model_id, f"loaded · {quant} · 32k ctx") for model_id, quant in zip(model_ids, quants)
+    ]
+    for model_id, quant in zip(model_ids, quants):
+        assert providers.prepare_unsloth(model_id, 32768, lambda _: False) == model_id
+        model = f"unsloth/{model_id}"
+        inference = environment.inference(model)
+        record = runrecord.model_record(model, "default", None, inference)
+        assert record["id"] == model
+        assert record["base"] == "Qwen4-35B-A3B"
+        assert record["publisher"] == "unsloth"
+        assert record["format"] == "gguf"
+        assert record["quant"] == quant
+        assert record["variant_key"] == f"Qwen4-35B-A3B|unsloth|gguf|{quant.lower()}"
+        assert origin.capture(model, inference, base=record["base"])["maker"] == "qwen"
+        assert origin.capture(model, inference)["maker"] == "qwen"
 
 
 def test_unsloth_loads_exact_source_and_uses_the_returned_inference_id(monkeypatch):
@@ -118,6 +152,8 @@ def test_unsloth_refuses_an_unverified_or_small_resident_context(monkeypatch):
 
 
 def test_unsloth_catalog_recovers_missing_loaded_quants(monkeypatch):
+    from crucible import runrecord
+
     monkeypatch.setenv("UNSLOTH_API_KEY", "test-key")
     monkeypatch.setattr(providers, "unsloth_models", lambda: [
         {"id": "Imported GGUF", "loaded": True, "context_length": 32768},
@@ -134,3 +170,6 @@ def test_unsloth_catalog_recovers_missing_loaded_quants(monkeypatch):
         ("Imported GGUF", "loaded · Q4_K_M · 32k ctx"),
         ("Example-MLX-4bit", "loaded · 4bit · 65k ctx"),
     ]
+    for model_id, quant in (("Imported GGUF", "Q4_K_M"), ("Example-MLX-4bit", "4bit")):
+        model = f"unsloth/{model_id}"
+        assert runrecord.model_record(model, "default", None, environment.inference(model))["quant"] == quant

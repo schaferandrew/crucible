@@ -12,6 +12,11 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.22.3 (2026-12-05)
+
+- Recognize quant-qualified Unsloth GGUF inference IDs and use the normalized base for maker
+  attribution, including Qwen4 35B-A3B.
+
 ## 3.22.2 (2026-12-05)
 
 - Allow a withdrawn run's output to be withheld from a published bundle. Bundle checks still

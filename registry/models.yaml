@@ -211,6 +211,11 @@ models:
           the run's format/variant_key
   - id: qwen/qwen3.8-flash
     maker: qwen
+  - id: qwen/qwen4-35b-a3b
+    maker: qwen
+    aliases:
+      - base: Qwen4-35B-A3B
+        reason: Unsloth Studio's packaged weights use the unqualified base from Qwen/Qwen4-35B-A3B.
   - id: recursivesi/flint
     maker: recursivesi
   - id: thinkingmachines/inkling-2-mini

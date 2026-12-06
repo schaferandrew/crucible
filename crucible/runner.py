@@ -123,6 +123,9 @@ def _write_meta(ctx: RunContext, agent: Agent, prompt_def: dict, result: dict,
     env = environment.capture(ctx.model, agent.executable)
     resolved, resolved_source = environment.reasoning_resolved(ctx.model, ctx.reasoning)
     inference = env["inference"]
+    model = runrecord.model_record(ctx.model, ctx.reasoning, resolved, inference, resolved_source=resolved_source)
+    model["origin"] = origin.capture(ctx.model, inference, providers.openrouter_model_if_fetched(
+        (ctx.model or "").partition("/")[2]), base=model["base"])
     identity = versioning.task_identity(prompt_def)
     meta = {
         "record": "run", "format_version": runrecord.FORMAT_VERSION,
@@ -136,13 +139,7 @@ def _write_meta(ctx: RunContext, agent: Agent, prompt_def: dict, result: dict,
         "task": {"id": prompt_def["id"], "version": identity["version"], "rubric_version": identity["rubric_version"],
                  "content_hash": identity["content_hash"], "rubric_hash": identity["rubric_hash"], "alias": None},
         "harness": {"id": agent.name, "version": env.get("harness_version")},
-        # The weights as a variant (who converted them, into what format and quant) and the reasoning
-        # level they ran at; each level is its own model on the dashboard
-        "model": {**runrecord.model_record(ctx.model, ctx.reasoning, resolved, inference,
-                                           resolved_source=resolved_source),
-                  # Who trained the weights, from the file or server itself (never a lookup table)
-                  "origin": origin.capture(ctx.model, inference, providers.openrouter_model_if_fetched(
-                      (ctx.model or "").partition("/")[2]))},
+        "model": model,
         "endpoint": runrecord.endpoint_record(ctx.model, inference, environment.endpoint(ctx.model, ctx.run_dir)),
         # The device that ran the weights; cloud runs have none
         "hardware": runrecord.hardware_record(ctx.model, env.get("machine"), inference),

@@ -56,6 +56,8 @@ Agentic tasks hand the model name to the harness, so anything the harness suppor
 
 Crucible requests a 32,768-token context when loading an Unsloth model from disk and checks what Studio actually loaded. Load other local models with **at least 32k context** (8k is enough for chat tasks with `--reasoning off`); crucible refuses the run otherwise. Agents compact or fail with less, and a thinking model can reason for thousands of tokens before it answers, filling a small context with no answer at all.
 
+If Studio already has the quant you want in memory, select the wizard's **loaded** entry and check its quant and context. Studio may give that entry a plain model ID or a quant-qualified ID. To benchmark a different quant, load it in Studio first or select its source-qualified on-disk entry if the picker lists it.
+
 ## Running tasks
 
 ### The easy way: just run it

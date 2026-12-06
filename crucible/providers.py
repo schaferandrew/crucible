@@ -11,6 +11,7 @@ import contextvars
 import json
 import mimetypes
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -108,6 +109,51 @@ def unsloth_models() -> list[dict]:
     return _get_json(f"{UNSLOTH_BASE_URL}/models", headers=unsloth_headers()).get("data", [])
 
 
+UNSLOTH_GGUF_ID = re.compile(
+    r"(?P<repo>.+[-_]gguf):(?P<quant>(?:UD-)?(?:I?Q\d|TQ\d)[A-Z0-9_]*|[A-Z]*FP\d+|BF16|F16|F32)$",
+    re.I,
+)
+UNSLOTH_GGUF_FILE_SUFFIX = re.compile(r"(?:-\d{5}-of-\d{5}(?:\.gguf)?|\.gguf)$", re.I)
+
+
+def unsloth_status() -> dict:
+    base = UNSLOTH_BASE_URL.removesuffix("/v1")
+    try:
+        return _get_json(f"{base}/api/inference/status", headers=unsloth_headers())
+    except (OSError, ValueError, RuntimeError):
+        return {}
+
+
+def unsloth_status_matches(model_id: str, status: dict, inventory: dict[str, dict]) -> bool:
+    active = status.get("active_model")
+    return bool(active) and (active == model_id or any(
+        row["load_id"] == active and row.get("display_name") == model_id
+        for row in inventory.values()
+    ))
+
+
+def unsloth_weights(model_id: str, quant: str | None, status: dict) -> dict:
+    """Describe Studio's weights. Status must already be matched to this inference ID."""
+    repo = UNSLOTH_GGUF_ID.fullmatch(model_id)
+    if status.get("is_mlx") is True:
+        return {"engine": "mlx", "format": "mlx", "quantization": quant}
+
+    gguf = status.get("is_gguf") is True
+    quant = status.get("gguf_variant") or quant
+    facts = {"quantization": quant}
+    if gguf:
+        facts.update(engine="llama.cpp", format="gguf")
+    if repo:
+        facts.update(canonical_model=f"unsloth/{repo['repo']}", format="gguf",
+                     quantization=quant or repo["quant"])
+    elif gguf and quant:
+        stem = UNSLOTH_GGUF_FILE_SUFFIX.sub("", model_id)
+        suffix = f"-{quant}"
+        if stem.lower().endswith(suffix.lower()):
+            facts["canonical_model"] = f"unsloth/{stem[:-len(suffix)]}"
+    return facts
+
+
 UNSLOTH_SOURCES = {
     "hf_cache": "hugging-face-cache",
     "lmstudio": "lmstudio",
@@ -122,7 +168,7 @@ def unsloth_inventory() -> dict[str, dict]:
     base = UNSLOTH_BASE_URL.removesuffix("/v1")
     try:
         rows = _get_json(f"{base}/api/hub/local", headers=unsloth_headers()).get("models", [])
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):
         return {}  # Older Studio versions can still expose the inference catalog.
     entries = {}
     for row in rows:
@@ -135,33 +181,38 @@ def unsloth_inventory() -> dict[str, dict]:
     return entries
 
 
+def unsloth_inference(model_id: str, device: bool = True) -> dict:
+    """Read the catalog and matching Studio status for the requested inference ID."""
+    try:
+        entry = next((m for m in unsloth_models() if m.get("id") == model_id), {})
+    except (OSError, ValueError, RuntimeError):
+        entry = {}
+    loaded = entry.get("loaded")
+    status = unsloth_status() if loaded else {}
+    active = status.get("active_model")
+    inventory = unsloth_inventory() if active and active != model_id else {}
+    matched = status if unsloth_status_matches(model_id, status, inventory) else {}
+    return {
+        "context_length": entry.get("context_length") if loaded else None,
+        "max_context_length": entry.get("native_context_length") or entry.get("max_context_length"),
+        **unsloth_weights(model_id, entry.get("quant"), matched),
+    }
+
+
 def catalog_unsloth() -> list[tuple[str, str]]:
+    from crucible.runrecord import model_identity
+
     models = unsloth_models()
     inventory = unsloth_inventory()
     resident = []
-    active = {}
-    if any(m.get("id") and m.get("loaded") and not m.get("quant") for m in models):
-        try:
-            base = UNSLOTH_BASE_URL.removesuffix("/v1")
-            active = _get_json(f"{base}/api/inference/status", headers=unsloth_headers())
-        except (OSError, ValueError):
-            pass
+    active = unsloth_status() if any(m.get("id") and m.get("loaded") for m in models) else {}
     for m in models:
         model_id = m.get("id")
         if not model_id or not m.get("loaded"):
             continue
-        quant = m.get("quant")
-        if not quant and active.get("active_model") and (
-            active["active_model"] == model_id or any(
-                row["load_id"] == active["active_model"] and row.get("display_name") == model_id
-                for row in inventory.values()
-            )
-        ):
-            quant = active.get("gguf_variant")
-        if not quant:
-            # MLX package names can explicitly encode the quant when Studio omits it.
-            from crucible.runrecord import clean_base_model
-            _, _, quant, _ = clean_base_model(model_id)
+        status = active if unsloth_status_matches(model_id, active, inventory) else {}
+        weights = unsloth_weights(model_id, m.get("quant"), status)
+        _, _, quant, _ = model_identity(f"unsloth/{model_id}", {**weights, "provider": "unsloth"})
         detail = " · ".join(filter(None, ("loaded", quant, _context(m.get("context_length")))))
         resident.append((model_id, detail))
     candidates = [(value, "on disk · " + value.split("/", 1)[0]) for value in sorted(inventory)]

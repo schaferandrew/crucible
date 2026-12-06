@@ -172,15 +172,25 @@ def normalize_quant(quant: str | None) -> str | None:
     return f"mlx-{q}" if re.fullmatch(r"\d+bit", q) else q
 
 
-def implied_variant(model: str | None, quant: str | None, *, provider: str | None = None) -> dict:
-    """publisher and format where the model key or quant name says them; None where they don't."""
-    _, fmt, _, publisher = clean_base_model(model, provider=provider)
-    key = (base_model(model) or "").lower()
+def model_identity(model: str | None, inference: dict | None) -> tuple[str | None, str | None, str | None, str | None]:
+    """Resolve (base, format, quant, publisher) from provider facts and model naming."""
+    inference = inference or {}
+    key = inference.get("canonical_model") or model
+    base, fmt, quant_from_key, publisher = clean_base_model(key, provider=inference.get("provider"))
+    key = (base_model(key) or "").lower()
+    quant = inference.get("quantization")
     if fmt is None:
         if publisher == "mlx-community" or re.search(r"[-:_]mlx\b", key) or re.fullmatch(r"\d+bit", str(quant or "").lower()):
             fmt = "mlx"
         elif re.search(r"[-_]gguf\b", key) or publisher == "lmstudio-community":
             fmt = "gguf"
+    return (base, inference.get("format") or fmt, quant or quant_from_key,
+            inference.get("publisher") or publisher)
+
+
+def implied_variant(model: str | None, quant: str | None, *, provider: str | None = None) -> dict:
+    """Publisher and format where the model key or quant name says them."""
+    _, fmt, _, publisher = model_identity(model, {"quantization": quant, "provider": provider})
     return {"publisher": publisher, "format": fmt}
 
 
@@ -188,17 +198,14 @@ def model_record(model: str | None, reasoning: str, resolved: str | None, infere
                  variant: dict | None = None, resolved_source: str | None = None) -> dict:
     inference = inference or {}
     variant = variant or {}
-    provider = inference.get("provider")
-    canonical = inference.get("canonical_model") or model
-    base, _, quant_from_key, _ = clean_base_model(canonical, provider=provider)
-    implied = implied_variant(canonical, inference.get("quantization"), provider=provider)
+    base, detected_format, detected_quant, detected_publisher = model_identity(model, inference)
     cloud = where(model, inference) == "cloud"
-    publisher = variant.get("publisher") or inference.get("publisher") or implied["publisher"]
+    publisher = variant.get("publisher") or detected_publisher
     if publisher is None and cloud and base and "/" in base:
         publisher = base.split("/")[0]  # an OpenRouter slug's org
-    fmt = variant.get("format") or inference.get("format") or implied["format"]
+    fmt = variant.get("format") or detected_format
     fmt = fmt.lower() if isinstance(fmt, str) else None
-    quant = variant.get("quant") or inference.get("quantization") or quant_from_key
+    quant = variant.get("quant") or detected_quant
     if resolved_source is None:
         resolved_source = "requested" if reasoning and reasoning != "default" else ("unknown" if resolved is None else None)
     nq = normalize_quant(quant)
