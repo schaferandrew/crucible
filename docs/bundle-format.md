@@ -45,8 +45,10 @@ add a status record (`crucible status <run> --withdrawn REASON`) and publish.
 **Content hash.** `provenance.content_hash` is SHA-256 over the canonical JSON (sorted keys,
 compact) of the run record without `provenance`, a zero byte, and the output text.
 `crucible publish --check DIR [--outputs DIR]` validates every file against its schema, checks the
-file names, and recomputes every content hash, so an edited copy is detectable. Run it before
-committing the portfolio. A run published before every record was hashed (a format-2 run converted
+file names, and recomputes content hashes where the referenced output is available. Run it before
+committing the portfolio. If the effective status is withdrawn, the check allows the referenced
+output to be withheld and skips that run's hash verification while the output is absent.
+A run published before every record was hashed (a format-2 run converted
 by an older `crucible migrate --bundle`, or an early 3.x publish) and with no output has an empty
 hash; runs are never edited, so the check lists those as unverifiable warnings instead of failing.
 A hash that doesn't match, or an output with no hash, is always an error. The exit code is the

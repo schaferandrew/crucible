@@ -412,8 +412,13 @@ def mark(run_dir: Path, meta: dict | None = None) -> tuple[str, dict] | None:
     """("invalid" | "withdrawn", {"reason": ...}) when the run doesn't count (marked at run time, or by the
     latest status record), else None."""
     meta = meta if meta is not None else read(run_dir)
+    return effective_mark(meta, statuses(run_dir))
+
+
+def effective_mark(meta: dict, entries: list[dict]) -> tuple[str, dict] | None:
+    """Apply the status history in append order to the run's original outcome."""
     marked = ("invalid", meta["outcome"]["invalid"]) if (meta.get("outcome") or {}).get("invalid") else None
-    for entry in statuses(run_dir):
+    for entry in entries:
         for kind in ("invalid", "withdrawn"):
             if entry.get(kind):
                 marked = (kind, entry[kind])
