@@ -12,6 +12,10 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.23.0 (2026-12-06)
+
+- Add `crucible smoke --model <provider/model>` to verify a direct completion without creating a benchmark run.
+
 ## 3.22.3 (2026-12-05)
 
 - Recognize quant-qualified Unsloth GGUF inference IDs and use the normalized base for maker

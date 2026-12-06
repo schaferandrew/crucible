@@ -58,6 +58,13 @@ Crucible requests a 32,768-token context when loading an Unsloth model from disk
 
 If Studio already has the quant you want in memory, select the wizard's **loaded** entry and check its quant and context. Studio may give that entry a plain model ID or a quant-qualified ID. To benchmark a different quant, load it in Studio first or select its source-qualified on-disk entry if the picker lists it.
 
+## Check a provider connection
+
+Run `uv run crucible smoke --model <provider/model>` with the exact model ID. It sends one short direct
+completion, reports success only if it receives answer text, and writes no benchmark records.
+It defaults to a 30-second timeout (override with `--timeout`) and caps the response at 512 tokens.
+Use an already-loaded model for a local provider. OpenRouter requests can incur a charge.
+
 ## Running tasks
 
 ### The easy way: just run it
