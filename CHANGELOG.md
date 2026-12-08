@@ -12,6 +12,10 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.23.1 (2026-12-08)
+
+- Save submission ZIPs in an automatically created `submissions/` folder by default.
+
 ## 3.23.0 (2026-12-08)
 
 - Name submission ZIPs after the selected model, earliest recorded run date, and quantization.
