@@ -22,6 +22,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { registerWorkspaceTools } from "./pi_sandbox.ts";
 
 type Json = any;
 
@@ -113,6 +114,7 @@ export default async function crucible(pi: any) {
 	}
 
 	const clients: StdioMcpClient[] = [];
+	const toolNames = config.workspaceSandbox ? registerWorkspaceTools(pi, config.workspaceSandbox) : [];
 	for (const [name, server] of Object.entries<McpServerConfig>(config.mcpServers ?? {})) {
 		const client = new StdioMcpClient(name, server);
 		try {
@@ -137,12 +139,29 @@ export default async function crucible(pi: any) {
 						return { content, details: { server: name } };
 					},
 				});
+				toolNames.push(tool.name);
 			}
 			clients.push(client);
 		} catch (err) {
 			console.error(`[crucible] MCP server ${name} unavailable: ${err}`);
 			client.close();
+			if (config.workspaceSandbox) {
+				clients.forEach((open) => open.close());
+				process.exit(1);
+			}
 		}
+	}
+
+	if (config.workspaceSandbox) {
+		// Activate only the offline tools and the mock MCP bridge.
+		pi.on("session_start", () => {
+			pi.setActiveTools(toolNames);
+			const active = pi.getActiveTools();
+			if (active.length !== toolNames.length || active.some((name: string) => !toolNames.includes(name))) {
+				console.error("[crucible] Could not activate the isolated workspace tool allowlist.");
+				process.exit(1);
+			}
+		});
 	}
 
 	if (config.timingFile) recordTiming(pi, config.timingFile);

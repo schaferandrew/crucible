@@ -393,6 +393,9 @@
             "null"
           ]
         },
+        "workspace_policy_failure": {
+          "type": "boolean"
+        },
         "invalid": {
           "type": [
             "object",
