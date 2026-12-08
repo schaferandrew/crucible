@@ -122,6 +122,9 @@ rewrites a published one.
 A status record marks a run after the fact: `crucible status <run> --invalid "stale server"`,
 `--withdrawn`, or `--valid` to undo. They're appended to `status.json`; the last one wins. A run's
 own `outcome.invalid` (a harness error, a context too small, a leak) is set at run time.
+An isolated Pi file tool denial outside the workspace sets `outcome.workspace_policy_failure`.
+For an otherwise eligible run, site data uses zero as the effective score and retains the
+original rubric score record for independent verification.
 
 ## Repeat runs
 

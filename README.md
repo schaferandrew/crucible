@@ -208,7 +208,26 @@ Agents work in `~/.crucible/workspaces/<run>` (override with `CRUCIBLE_WORKSPACE
 
 After scoring, Crucible removes generated `node_modules` directories from the workspace, including nested installs. The archived workspace keeps its source, manifests, lockfiles, and Git history. To run it locally again, use `npm ci` from the package root if it has a lockfile, or `npm install` otherwise. Crucible's hidden graders reinstall dependencies when needed.
 
-After every run, crucible scans the transcript for paths inside this checkout. If the agent reached any, the run's `meta.json` records `outcome.leaks` and `outcome.invalid`, and the run never counts. To mark a run invalid after the fact (a stale server, say), `crucible status <run> --invalid REASON` appends a status record.
+For host-run agents, crucible scans the transcript for paths inside this checkout. A match is
+recorded in `outcome.leaks` and excludes the run. To mark a run invalid after the fact
+(for example, a stale server), `crucible status <run> --invalid REASON` appends a status record.
+
+For headless Pi tasks that use only built-in mock MCP servers and have no repository or executable
+grader, opt into Docker isolation:
+
+```sh
+CRUCIBLE_PI_SANDBOX=1 uv run crucible run calendar-free-at-330 --agent pi --model unsloth/unsloth/flint-v1.1-GGUF
+```
+
+Pi and the declared mock MCP processes run on the host so Pi can contact the configured model.
+The model's Bash and file tools run inside an offline container with only its task workspace
+mounted. Use paths relative to `/workspace`. The isolated tool set is Bash, text read, text
+write, and the declared mock tools. If Docker or a declared mock server cannot start, Crucible
+stops the run. This mode has been exercised on Linux.
+
+A denied file tool request outside the workspace records `outcome.workspace_policy_failure`.
+An otherwise eligible attempt with this flag contributes 0/10 and counts toward coverage.
+The original rubric score remains available for audit and submission verification.
 
 ### Programmatic checks
 Tasks can declare deterministic checks that run on the model's final answer (its last reply, never tool output) after every run:

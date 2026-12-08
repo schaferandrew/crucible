@@ -87,6 +87,20 @@ def state_of(out, uuid):
     return json.loads((out / "runs" / f"{uuid}.json").read_text())["suites"]["v9"]
 
 
+def test_workspace_policy_failure_counts_as_zero(tmp_path):
+    violation = run("violation", "t-agent", harness="pi")
+    violation["outcome"]["workspace_policy_failure"] = True
+    invalid = run("invalid", "t-agent", harness="pi")
+    invalid["outcome"]["invalid"] = {"reason": "setup error"}
+    result, out, index = states(tmp_path, [violation, invalid], [score("violation", 9), score("invalid", 8)])
+    assert result["counts"]["v9"]["counted_scored"] == 1
+    assert result["counts"]["v9"]["invalid"] == 1
+    assert state_of(out, "violation")["state"] == "counted"
+    cell, = decode_cells(index["cells"])
+    assert cell["counted"]["n_scored"] == 1
+    assert cell["counted"]["mean"] == 0
+
+
 # ----------------------------------------------------------------------------- run-state rules, one by one
 
 def classify(r, valid="valid", cat=CATALOG):

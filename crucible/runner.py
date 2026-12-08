@@ -212,10 +212,17 @@ def run_single(task_id: str, model: str | None, watch: bool, timeout: int,
         raise
     elapsed = time.time() - start
     meta = _write_meta(ctx, agent, prompt_def, result, started_at, elapsed, bill.usd, batch=batch)
+    if ctx.sandbox_container:
+        meta["local"]["tools"]["workspace"] = "docker-offline"
+    if result.get("workspace_policy_failure"):
+        meta["outcome"]["workspace_policy_failure"] = True
     _record_outcome(ctx, meta)
     try:
         _record_checks(ctx, prompt_def, meta)
-        _flag_leaks(ctx, meta)
+        if result.get("workspace_policy_failure"):
+            print("  [WORKSPACE POLICY] A file tool requested a path outside the workspace; leaderboard score: 0/10")
+        elif not ctx.sandbox_container:
+            _flag_leaks(ctx, meta)
     finally:
         workspace.finalize_workspace(ctx.run_dir)
     console.print_result(meta, ctx.run_dir)

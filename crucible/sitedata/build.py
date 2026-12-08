@@ -339,6 +339,8 @@ def build_suite(sid, catalog, resolved, rules_for, facts, bundle, reg) -> dict:
         info.task_ref = s(d(f["run"].get("task")).get("id")) or s(d(f["run"].get("task")).get("alias"))
         info.tier = task.get("tier") if task else None
         info.score = rules.score_value(rec)
+        if state in ("counted", "provisional") and d(f["run"].get("outcome")).get("workspace_policy_failure") is True:
+            info.score = 0.0
         info.outcome, info.elapsed, info.tps, info.cost = f["outcome"], f["elapsed"], f["tps"], f["cost"]
         info.started, info.tools, info.model = f["started"], f["tools"], f["res"].model_id
         info.machine, info.tokens_out = f["machine"], f["tokens_out"]
