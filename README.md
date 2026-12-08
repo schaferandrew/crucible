@@ -284,8 +284,12 @@ task runs together and attach the ZIP to the public results form:
 
 ```sh
 crucible submit --list-batches  # find a batch by model, task count, and time
-crucible submit --batch BATCH_ID --output crucible-results.zip
+crucible submit --batch BATCH_ID
 ```
+
+The default ZIP name includes the model, earliest recorded run date, and quantization, for example
+`crucible-results-qwen3.5-9b-2026-12-08-q4_k_m-ffa93f4d.zip`. Batch submissions include the first
+eight characters of the batch ID. Use `--output FILE.zip` to set the path explicitly.
 
 If the original command used `--output DIR`, pass `--runs DIR` to find the batch. The packager reports
 how many scheduled task runs it found, including when a run was interrupted. Each invocation has

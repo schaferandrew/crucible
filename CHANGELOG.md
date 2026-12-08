@@ -12,6 +12,11 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.23.0 (2026-12-08)
+
+- Name submission ZIPs after the selected model, earliest recorded run date, and quantization.
+  Batch ZIPs also include a short batch ID. Use `--output` to choose a filename.
+
 ## 3.22.3 (2026-12-05)
 
 - Recognize quant-qualified Unsloth GGUF inference IDs and use the normalized base for maker

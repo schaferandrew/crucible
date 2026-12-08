@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from crucible import bundle, runrecord, submission_evidence, workspace
+from crucible import bundle, registry, runrecord, submission_evidence, workspace
 
 FORM_URL = "https://github.com/schaferandrew/crucible-dashboard/issues/new?template=submit-results.yml"
 MAX_ZIP_BYTES = 20 * 1024 * 1024
@@ -21,6 +21,27 @@ MAX_MEMBER_BYTES = 5 * 1024 * 1024
 MAX_MEMBERS = 1000
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 MONTH = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def default_output(run_dirs: list[Path], batch_id: str | None = None) -> Path:
+    models, quants, dates = set(), set(), set()
+    for path in run_dirs:
+        meta = runrecord.read(path)
+        model = meta.get("model")
+        if not isinstance(model, dict):
+            model = {}
+        models.add(registry.slug(model.get("base") or model.get("id") or "") or "unknown-model")
+        quants.add(registry.slug(model.get("quant") or "") or "unknown-quant")
+        started = meta.get("started_at")
+        if isinstance(started, str) and DATE.fullmatch(started[:10]):
+            dates.add(started[:10])
+
+    model_name = next(iter(models)) if len(models) == 1 else "mixed-models"
+    quant = next(iter(quants)) if len(quants) == 1 else "mixed-quants"
+    date = min(dates, default="unknown-date")
+    batch_suffix = f"-{batch_id[:8]}" if batch_id else ""
+    return Path(f"crucible-results-{model_name[:96]}-{date}-{quant[:32]}{batch_suffix}.zip")
 
 
 def package(run_dirs: list[Path], output: Path) -> int:
@@ -166,7 +187,7 @@ def main() -> None:
                           help="Include every task run under a dedicated crucible run --output directory.")
     parser.add_argument("--runs", type=Path, help="Root for batch selection or listing (default: runs).")
     parser.add_argument("--json", action="store_true", help="Print machine-readable output with --list-batches.")
-    parser.add_argument("--output", type=Path, default=Path("crucible-results.zip"))
+    parser.add_argument("--output", type=Path, help="ZIP path (default: derived from the selected runs).")
     args = parser.parse_args()
     if args.runs and not (args.batch or args.list_batches):
         parser.error("--runs requires --batch or --list-batches")
@@ -184,9 +205,10 @@ def main() -> None:
             paths = runrecord.run_dirs(args.from_directory)
         else:
             paths = args.run
-        count = package(paths, args.output)
+        output = args.output or default_output(paths, args.batch)
+        count = package(paths, output)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
-    print(f"Packaged {count} runs in {args.output.resolve()}")
+    print(f"Packaged {count} runs in {output.resolve()}")
     print("Review the ZIP before attaching it. The GitHub issue and attachment are public.")
     print(FORM_URL)
