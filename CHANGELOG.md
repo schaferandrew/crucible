@@ -12,6 +12,10 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.26.0 (2026-12-08)
+
+- Add `crucible smoke --model <provider/model>` to verify a direct completion without creating a benchmark run.
+
 ## 3.25.0 (2026-12-08)
 
 - Select offline Docker workspace tools from task YAML and automatically use headless Pi for those

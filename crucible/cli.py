@@ -31,6 +31,7 @@ Usage:
 
 Commands:
   run      Run tasks. With no arguments it asks what to run; scoring happens automatically
+  smoke    Send one short completion without creating a benchmark run
   task     List tasks, or show one (`crucible task show react-lead-form`)
   checks   Re-run programmatic checks and hidden tests on existing runs; --doc PATH writes the rules doc
   grader   Check an isolated grader against its oracle: seeded repo, reference solution, calibration fixtures
@@ -74,11 +75,11 @@ Run 'crucible <command> -h' for command-specific options.
 
 
 def _commands():
-    from crucible import (bundle, checks, corrections, coverage, exporter, graders, judge, migrate, registry_suggest, reporter, runner, runrecord, scorer, sitedata, submit, suites,
+    from crucible import (bundle, checks, corrections, coverage, exporter, graders, judge, migrate, registry_suggest, reporter, runner, runrecord, scorer, sitedata, smoke, submit, suites,
                           tasks, versioning)
 
     return {
-        "run": runner.main, "score": scorer.main, "report": reporter.main,
+        "run": runner.main, "smoke": smoke.main, "score": scorer.main, "report": reporter.main,
         "judge": judge.main, "versions": versioning.main, "export": exporter.main, "publish": bundle.main, "checks": checks.main,
         "grader": graders.main, "task": tasks.main, "suite": suites.main, "migrate": migrate.main,
         "submit": submit.main, "site-data": sitedata.main, "corrections": corrections.main, "registry": registry_suggest.main, "status": runrecord.status_main, "coverage": coverage.main,

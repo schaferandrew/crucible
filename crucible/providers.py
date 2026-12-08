@@ -597,7 +597,7 @@ def find_model_matches(query: str) -> list[str]:
 
 def complete(model: str, prompt: str, timeout: int = 300,
              on_progress: Callable[[float, int, int], None] | None = None, reasoning: str = "default",
-             images: list[Path] | None = None) -> dict:
+             images: list[Path] | None = None, *, max_tokens: int | None = None) -> dict:
     """Stream one completion for 'provider/model'.
 
     Returns {"text", "reasoning", "ttft_s", "duration_s", "tokens_in", "tokens_out"};
@@ -608,9 +608,14 @@ def complete(model: str, prompt: str, timeout: int = 300,
     """
     from crucible.reasoning import request_params
     provider, model_id = split_model(model)
+    extra = request_params(provider.name, reasoning)
+    if max_tokens is not None:
+        if provider.name == "ollama":
+            extra["options"] = {"num_predict": max_tokens}
+        else:
+            extra["max_tokens"] = max_tokens
     token = _PROGRESS.set(on_progress)
     try:
-        return provider.complete(model_id, prompt, timeout, request_params(provider.name, reasoning) or None,
-                                 images or None)
+        return provider.complete(model_id, prompt, timeout, extra or None, images or None)
     finally:
         _PROGRESS.reset(token)
