@@ -226,8 +226,8 @@ write, and the declared mock tools. If Docker or a declared mock server cannot s
 stops the run. This mode has been exercised on Linux.
 
 A denied file tool request outside the workspace records `outcome.workspace_policy_failure`.
-An otherwise eligible attempt with this flag contributes 0/10 and counts toward coverage.
-The original rubric score remains available for audit and submission verification.
+The flag is diagnostic. An otherwise eligible run keeps its rubric score and counts toward
+coverage.
 
 ### Programmatic checks
 Tasks can declare deterministic checks that run on the model's final answer (its last reply, never tool output) after every run:

@@ -220,7 +220,7 @@ def run_single(task_id: str, model: str | None, watch: bool, timeout: int,
     try:
         _record_checks(ctx, prompt_def, meta)
         if result.get("workspace_policy_failure"):
-            print("  [WORKSPACE POLICY] A file tool requested a path outside the workspace; leaderboard score: 0/10")
+            print("  [WORKSPACE POLICY] Blocked a file request outside the workspace; recorded for review.")
         elif not ctx.sandbox_container:
             _flag_leaks(ctx, meta)
     finally:
