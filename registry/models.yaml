@@ -218,6 +218,11 @@ models:
         reason: Unsloth Studio's packaged weights use the unqualified base from Qwen/Qwen4-35B-A3B.
   - id: recursivesi/flint
     maker: recursivesi
+  - id: recursivesi/flint-v1.1
+    maker: recursivesi
+    aliases:
+      - base: flint-v1.1
+        reason: Unsloth Studio's packaged weights use the unqualified base from RecursiveSI/flint-v1.1.
   - id: thinkingmachines/inkling-2-mini
     maker: thinkingmachines
   - id: z-ai/glm-5.3-flash

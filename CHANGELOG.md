@@ -12,6 +12,11 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
+## 3.26.1 (2026-12-08)
+
+- Add `recursivesi/flint-v1.1` to the registry, with an alias for the unqualified base Unsloth Studio's
+  packaged weights record, so runs of it attribute the maker (Recursive).
+
 ## 3.26.0 (2026-12-08)
 
 - Add `crucible smoke --model <provider/model>` to verify a direct completion without creating a benchmark run.
