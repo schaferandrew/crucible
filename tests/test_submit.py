@@ -47,6 +47,9 @@ def test_batch_packages_only_the_runs_from_one_invocation(tmp_path, monkeypatch,
         path = f"m/{task}/current"
         uuid = f"21000000-0000-4000-8000-00000000000{len(recorded)}"
         meta = run_meta(task, model=model, run_uuid=uuid)
+        meta["model"]["quant"] = "Q4_K_M"
+        if recorded:
+            meta["started_at"] = "2025-12-31T23:50:00+00:00"
         meta["local"]["batch"] = batch
         write_run(output_dir / path, meta, "Synthetic result.")
         recorded.append(uuid)
@@ -54,8 +57,10 @@ def test_batch_packages_only_the_runs_from_one_invocation(tmp_path, monkeypatch,
 
     monkeypatch.setattr(runner, "run_single", fake_run)
     assert len(runner.run_plan(sweep, False, runs, batch_id=batch_id)) == 2
-    archive = tmp_path / "batch.zip"
-    monkeypatch.setattr("sys.argv", ["submit", "--batch", batch_id, "--runs", str(runs), "--output", str(archive)])
+    archive = tmp_path / "submissions" / "crucible-results-m-2025-12-31-q4_k_m-11000000.zip"
+    (tmp_path / "crucible-results.zip").touch()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["submit", "--batch", batch_id, "--runs", str(runs)])
     submit.main()
     assert "Batch contains 2 of 2 scheduled task runs." in capsys.readouterr().out
     with ZipFile(archive) as zip_file:

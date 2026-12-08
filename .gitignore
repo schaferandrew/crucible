@@ -4,6 +4,7 @@ ENV/
 env/
 
 runs/
+/submissions/
 *.pyc
 __pycache__/
 results*.md

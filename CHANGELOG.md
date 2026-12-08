@@ -12,9 +12,28 @@ slugs, tiers and weights, are suite data, not part of this surface. Every change
 `pyproject.toml` or `tests/` is a release, and CI checks it bumps the version and adds its entry
 here ([docs/versioning.md](docs/versioning.md)).
 
-## 3.23.0 (2026-12-06)
+## 3.26.0 (2026-12-08)
 
 - Add `crucible smoke --model <provider/model>` to verify a direct completion without creating a benchmark run.
+
+## 3.25.0 (2026-12-08)
+
+- Select offline Docker workspace tools from task YAML and automatically use headless Pi for those
+  tasks. The sandbox no longer requires an environment flag.
+
+## 3.24.0 (2026-12-08)
+
+- Add opt-in offline Docker workspace tools for headless Pi tasks with mock MCP servers.
+  Record denied out-of-workspace file requests as diagnostics and retain the rubric score.
+
+## 3.23.1 (2026-12-08)
+
+- Save submission ZIPs in an automatically created `submissions/` folder by default.
+
+## 3.23.0 (2026-12-08)
+
+- Name submission ZIPs after the selected model, earliest recorded run date, and quantization.
+  Batch ZIPs also include a short batch ID. Use `--output` to choose a filename.
 
 ## 3.22.3 (2026-12-05)
 

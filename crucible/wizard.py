@@ -22,7 +22,7 @@ from crucible.agents import AGENTS
 from crucible.model_picker import pick_model
 from crucible.providers import LMSTUDIO_BASE_URL
 from crucible.runrecord import LEGACY_GLOB, RUN_GLOB, read_json
-from crucible.taxonomy import AREAS, MODE_BLURBS, MODE_HARNESSES, MODE_LABELS, MODES, TIER_BLURBS, TIERS, mode_for
+from crucible.taxonomy import AREAS, DOCKER_OFFLINE, MODE_BLURBS, MODE_HARNESSES, MODE_LABELS, MODES, TIER_BLURBS, TIERS, mode_for
 
 
 class Cancelled(Exception):
@@ -314,12 +314,14 @@ def run_wizard(args) -> tuple[planner.Plan, dict] | None:
             print("No tests match that.")
             return None
         agentic = [t for t in tests if mode_for(prompts[t]) == "agentic"]
+        configurable = [t for t in agentic if prompts[t].get("workspace_isolation") != DOCKER_OFFLINE]
+        has_isolated = len(configurable) != len(agentic)
         selected_model = model
         unsloth = model.startswith("unsloth/")
         harness = args.agent
-        if agentic and harness is None:
+        if configurable and harness is None:
             harness = "pi" if unsloth else ask_harness()
-        if unsloth and ((agentic and harness != "pi") or args.reasoning not in (None, "default")):
+        if unsloth and ((configurable and harness != "pi") or args.reasoning not in (None, "default")):
             print("Unsloth uses Pi for agentic tasks and the model’s default reasoning.")
             return None
         from crucible.runner import prepare_model
@@ -327,16 +329,15 @@ def run_wizard(args) -> tuple[planner.Plan, dict] | None:
         if model is None:
             return None
         watch = args.watch
-        if agentic and not watch and len(agentic) <= 3:
+        if agentic and not has_isolated and not watch and len(agentic) <= 3:
             watch = confirm("Watch the agent work in its TUI? (for debugging; you quit the TUI to finish each test)",
                             default=False)
         reasoning = args.reasoning or "default"
         if args.reasoning is None and not unsloth:
-            reasoning = ask_reasoning(model, "opencode" if agentic and harness == "opencode" else None)
+            reasoning = ask_reasoning(model, "opencode" if configurable and harness == "opencode" else None)
         # What the server reports now, once: the skip question and the plan must agree
         variant = planner.current_variant(model, reasoning)
-        done = sum(planner.has_current_run(args.output, model, t, prompts[t],
-                                           "direct" if mode_for(prompts[t]) == "chat" else harness or "opencode",
+        done = sum(planner.has_current_run(args.output, model, t, prompts[t], planner.harness_for(prompts[t], harness),
                                            reasoning, variant)
                    for t in tests)
         skip_done = args.skip_done or (done > 0 and not confirm(

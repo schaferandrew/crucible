@@ -25,8 +25,10 @@ import os
 from pathlib import Path
 
 from crucible import environment, providers
+from crucible.agents import pi_sandbox
 from crucible.agents.base import TASK_INSTRUCTION, Agent, Launch, RunContext, mcp_server_commands
 from crucible.session import write_normalized
+from crucible.taxonomy import DOCKER_OFFLINE
 
 EXTENSION = Path(__file__).resolve().parent / "pi_extension.ts"
 SESSION_DIRNAME = "pi-sessions"
@@ -165,16 +167,51 @@ class PiAgent(Agent):
     reasoning_levels = ("default", "off", "low", "medium", "high")  # passed as --thinking
 
     def validate(self, model: str | None, prompt_def: dict) -> str | None:
+        if prompt_def.get("workspace_isolation") == DOCKER_OFFLINE and (prompt_def.get("repo") or prompt_def.get("grader")):
+            return "Pi's Docker workspace sandbox supports mock MCP tasks without a repo or executable grader."
         if model and model.startswith("unsloth/") and not os.environ.get("UNSLOTH_API_KEY"):
             return "UNSLOTH_API_KEY required for Unsloth models"
         if model and model.startswith("openrouter/") and not os.environ.get("OPENROUTER_API_KEY"):
             return "OPENROUTER_API_KEY required for openrouter models with pi"
         return None
 
+    def run(self, ctx: RunContext) -> dict:
+        if ctx.workspace_isolation != DOCKER_OFFLINE:
+            return super().run(ctx)
+        try:
+            with pi_sandbox.workspace_container(ctx) as container:
+                ctx.sandbox_container = container
+                result = super().run(ctx)
+        except pi_sandbox.SandboxCleanupError:
+            # Do not grade or archive an unsafe workspace.
+            raise
+        except pi_sandbox.SandboxError as exc:
+            (ctx.run_dir / "stderr.txt").write_text(f"Pi workspace sandbox: {exc}\n", encoding="utf-8")
+            print(f"  [SANDBOX ERROR] {exc}")
+            return {"returncode": 1, "timed_out": False}
+        if (ctx.run_dir / pi_sandbox.POLICY_LOG).is_file():
+            result["workspace_policy_failure"] = True
+        return result
+
     def launch(self, ctx: RunContext) -> Launch:
         model_flags, config = pi_config(ctx.model, ctx.mcp_servers,
                                         timing_file=ctx.run_dir / TIMING_FILENAME)
         cmd = ["pi"]
+        cwd = ctx.workspace
+        prompt = f"@{ctx.prompt_file.name}"
+        instruction = TASK_INSTRUCTION
+        if ctx.sandbox_container:
+            cwd = ctx.run_dir / "pi-agent"
+            cwd.mkdir(exist_ok=True)
+            prompt = f"@{ctx.run_dir / 'prompt.txt'}"
+            instruction += " Use relative paths or /workspace for all workspace tools."
+            cmd += ["--no-builtin-tools", "--no-mcp", "--no-skills", "--no-prompt-templates",
+                    "--no-context-files", "--no-themes"]
+            config["workspaceSandbox"] = {
+                "container": ctx.sandbox_container,
+                "policyLog": str(ctx.run_dir / pi_sandbox.POLICY_LOG),
+                "timeout": ctx.timeout,
+            }
         if not ctx.watch:
             cmd.append("-p")
         cmd += [
@@ -184,13 +221,15 @@ class PiAgent(Agent):
             *(["--thinking", ctx.reasoning] if ctx.reasoning != "default" else []),
             # cwd is the workspace, so a relative reference keeps user paths
             # (spaces, drive letters) out of the argument list
-            f"@{ctx.prompt_file.name}", TASK_INSTRUCTION,
+            prompt, instruction,
         ]
         env = {
             "CRUCIBLE_PI_CONFIG": json.dumps(config),
             "PI_CODING_AGENT_DIR": str(ctx.run_dir / AGENT_DIRNAME),
         }
-        return Launch(cmd=cmd, cwd=ctx.workspace, env=env)
+        if ctx.sandbox_container:
+            env["PI_OFFLINE"] = "1"
+        return Launch(cmd=cmd, cwd=cwd, env=env)
 
     def collect(self, ctx: RunContext) -> None:
         session_file = find_session_file(ctx.run_dir)

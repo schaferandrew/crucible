@@ -3,12 +3,13 @@ name: An hour for a team of 16
 aliases:
 - TASK-6
 needs_tools: true
+workspace_isolation: docker-offline
 mcp_servers:
   - mock-calendar:forge
 category: long_agent
 area: everyday
 tier: forge
-version: 2
+version: 3
 rubric_version: 2
 status: active
 auto_grade: true

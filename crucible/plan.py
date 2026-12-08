@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from crucible import environment, runrecord, versioning, workspace
-from crucible.taxonomy import AREAS, MODE_HARNESSES, MODE_LABELS, MODES, TIERS, mode_for
+from crucible.taxonomy import AREAS, DOCKER_OFFLINE, MODE_LABELS, MODES, TIERS, mode_for
 
 DEFAULT_AGENTIC_HARNESS = "opencode"
 # Per-tier time limits when --timeout isn't given: forge tasks read a whole repo first
@@ -99,10 +99,18 @@ def sort_tasks(task_ids: list[str], prompts: dict[str, dict]) -> list[str]:
     return sorted(task_ids, key=key)
 
 
+def harness_for(prompt_def: dict, harness: str | None = None) -> str:
+    if mode_for(prompt_def) == "chat":
+        return "direct"
+    if prompt_def.get("workspace_isolation") == DOCKER_OFFLINE:
+        return "pi"
+    return harness or DEFAULT_AGENTIC_HARNESS
+
+
 def build(model: str, task_ids: list[str], harness: str | None = None, timeout: int | None = None,
           skip_done: bool = False, runs_dir: Path = Path("runs"), allow_long: bool = False,
           reasoning: str = "default", variant: dict | None = None) -> Plan:
-    """A plan for these tests. `harness` is the agentic harness; chat tests always use direct."""
+    """Plan chat, task-pinned Pi, and other agentic runs using their respective harnesses."""
     prompts = all_prompts()
     plan = Plan(model=model, reasoning=reasoning)
     image_tasks = {t for t in task_ids if workspace.image_names(prompts[t])}
@@ -116,7 +124,7 @@ def build(model: str, task_ids: list[str], harness: str | None = None, timeout: 
             continue
         p = prompts[t]
         mode = mode_for(p)
-        h = MODE_HARNESSES[mode][0] if mode == "chat" else (harness or DEFAULT_AGENTIC_HARNESS)
+        h = harness_for(p, harness)
         if skip_done and has_current_run(runs_dir, model, t, p, h, reasoning, variant):
             plan.skipped_done.append(t)
             continue

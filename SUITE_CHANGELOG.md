@@ -10,6 +10,10 @@ runs rescored). Task changes between cuts go under `## Unreleased`.
 
 ## Unreleased
 
+- Calendar free at 3:30, Calendar hour with Jamie, Calendar team of 16, Morning brief with Spanish
+  practice, Morning brief priorities, and Travel planning require offline Docker workspaces and
+  headless Pi. Each task has a new content version.
+
 ## Suite v5 (2026-11-19)
 
 - **Suite v5 promotions.** Giving receipt filing, travel planning, the JavaScript-to-TypeScript

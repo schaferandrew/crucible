@@ -8,6 +8,12 @@ MODEL = "lmstudio/qwen/qwen3.5-9b"
 TASK = "fire-truck-color"
 
 
+def test_task_workspace_policy_selects_pi_in_mixed_plan():
+    selected = ["calendar-free-at-330", "interest-cli-open-ended", TASK]
+    steps = plan.build(MODEL, selected, harness="opencode").steps
+    assert {step.task_id: step.harness for step in steps} == dict(zip(selected, ["pi", "opencode", "direct"]))
+
+
 @pytest.mark.parametrize("vision", [True, False, None])
 def test_image_tasks_are_skipped_only_when_the_provider_says_no(monkeypatch, vision):
     image = "sports-fan-from-photo"

@@ -75,6 +75,8 @@ def _tree_bytes(path: Path) -> list[bytes]:
 
 def content_hash(prompt_def: dict) -> str:
     parts = [_canonical({k: prompt_def.get(k) for k in CONTENT_FIELDS})]
+    if prompt_def.get("workspace_isolation") is not None:
+        parts.append(_canonical({"workspace_isolation": prompt_def["workspace_isolation"]}))
     repo = prompt_def.get("repo")
     if repo:
         parts += _tree_bytes(workspace.REPOS_DIR / repo)

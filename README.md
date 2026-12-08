@@ -215,7 +215,28 @@ Agents work in `~/.crucible/workspaces/<run>` (override with `CRUCIBLE_WORKSPACE
 
 After scoring, Crucible removes generated `node_modules` directories from the workspace, including nested installs. The archived workspace keeps its source, manifests, lockfiles, and Git history. To run it locally again, use `npm ci` from the package root if it has a lockfile, or `npm install` otherwise. Crucible's hidden graders reinstall dependencies when needed.
 
-After every run, crucible scans the transcript for paths inside this checkout. If the agent reached any, the run's `meta.json` records `outcome.leaks` and `outcome.invalid`, and the run never counts. To mark a run invalid after the fact (a stale server, say), `crucible status <run> --invalid REASON` appends a status record.
+For host-run agents, crucible scans the transcript for paths inside this checkout. A match is
+recorded in `outcome.leaks` and excludes the run. To mark a run invalid after the fact
+(for example, a stale server), `crucible status <run> --invalid REASON` appends a status record.
+
+An agentic task can require offline Docker tools by declaring `workspace_isolation: docker-offline`
+in its task YAML. Crucible automatically selects headless Pi for those tasks, including in mixed
+batches. Docker and Pi must be available. This policy currently supports tasks that use only
+built-in mock MCP servers and have no repository or executable grader.
+
+```sh
+uv run crucible run calendar-free-at-330 --model unsloth/unsloth/flint-v1.1-GGUF
+```
+
+Pi and the declared mock MCP processes run on the host so Pi can contact the configured model.
+The model's Bash and file tools run inside an offline container with only its task workspace
+mounted. Use paths relative to `/workspace`. The isolated tool set is Bash, text read, text
+write, and the declared mock tools. If Docker or a declared mock server cannot start, Crucible
+stops the run. This mode has been exercised on Linux.
+
+A denied file tool request outside the workspace records `outcome.workspace_policy_failure`.
+The flag is diagnostic. An otherwise eligible run keeps its rubric score and counts toward
+coverage.
 
 ### Programmatic checks
 Tasks can declare deterministic checks that run on the model's final answer (its last reply, never tool output) after every run:
@@ -291,8 +312,13 @@ task runs together and attach the ZIP to the public results form:
 
 ```sh
 crucible submit --list-batches  # find a batch by model, task count, and time
-crucible submit --batch BATCH_ID --output crucible-results.zip
+crucible submit --batch BATCH_ID
 ```
+
+Crucible creates a `submissions/` folder in the current directory for ZIPs. The default filename includes
+the model, earliest recorded run date, and quantization, for example
+`submissions/crucible-results-qwen3.5-9b-2026-12-08-q4_k_m-ffa93f4d.zip`. Batch submissions include the first
+eight characters of the batch ID. Use `--output FILE.zip` to set the path explicitly.
 
 If the original command used `--output DIR`, pass `--runs DIR` to find the batch. The packager reports
 how many scheduled task runs it found, including when a run was interrupted. Each invocation has

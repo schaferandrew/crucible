@@ -69,6 +69,8 @@ class RunContext:
     images: list[str] = field(default_factory=list)   # under fixtures/, attached to the prompt
     reasoning: str = "default"      # a level from crucible.reasoning
     run_uuid: str | None = None     # minted with the run directory
+    sandbox_container: str | None = None
+    workspace_isolation: str | None = None
 
 
 @dataclass
