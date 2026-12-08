@@ -86,6 +86,10 @@ def workspace_container(ctx: RunContext):
     _docker(["create", "--name", name, *options, IMAGE, "sleep", str(ctx.timeout + 120)], timeout=300)
     try:
         _docker(["start", name], timeout=30)
+        try:
+            _docker(["exec", name, "sh", "-c", "test -r /workspace/prompt.txt && test -w /workspace"], timeout=15)
+        except SandboxError as exc:
+            raise SandboxError("Docker could not read the prompt or write to the mounted run workspace.") from exc
         yield name
     finally:
         try:
