@@ -41,7 +41,7 @@ def default_output(run_dirs: list[Path], batch_id: str | None = None) -> Path:
     quant = next(iter(quants)) if len(quants) == 1 else "mixed-quants"
     date = min(dates, default="unknown-date")
     batch_suffix = f"-{batch_id[:8]}" if batch_id else ""
-    return Path(f"crucible-results-{model_name[:96]}-{date}-{quant[:32]}{batch_suffix}.zip")
+    return Path("submissions") / f"crucible-results-{model_name[:96]}-{date}-{quant[:32]}{batch_suffix}.zip"
 
 
 def package(run_dirs: list[Path], output: Path) -> int:
@@ -187,7 +187,7 @@ def main() -> None:
                           help="Include every task run under a dedicated crucible run --output directory.")
     parser.add_argument("--runs", type=Path, help="Root for batch selection or listing (default: runs).")
     parser.add_argument("--json", action="store_true", help="Print machine-readable output with --list-batches.")
-    parser.add_argument("--output", type=Path, help="ZIP path (default: derived from the selected runs).")
+    parser.add_argument("--output", type=Path, help="ZIP path (default: a filename under submissions/).")
     args = parser.parse_args()
     if args.runs and not (args.batch or args.list_batches):
         parser.error("--runs requires --batch or --list-batches")
@@ -206,6 +206,8 @@ def main() -> None:
         else:
             paths = args.run
         output = args.output or default_output(paths, args.batch)
+        if args.output is None:
+            output.parent.mkdir(exist_ok=True)
         count = package(paths, output)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

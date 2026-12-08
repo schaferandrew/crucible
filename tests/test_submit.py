@@ -57,7 +57,7 @@ def test_batch_packages_only_the_runs_from_one_invocation(tmp_path, monkeypatch,
 
     monkeypatch.setattr(runner, "run_single", fake_run)
     assert len(runner.run_plan(sweep, False, runs, batch_id=batch_id)) == 2
-    archive = tmp_path / "crucible-results-m-2025-12-31-q4_k_m-11000000.zip"
+    archive = tmp_path / "submissions" / "crucible-results-m-2025-12-31-q4_k_m-11000000.zip"
     (tmp_path / "crucible-results.zip").touch()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("sys.argv", ["submit", "--batch", batch_id, "--runs", str(runs)])
