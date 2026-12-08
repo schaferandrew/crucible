@@ -6,6 +6,7 @@ dir capture, transcript, and meta.json metrics.
 """
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -95,7 +96,6 @@ def test_pi_docker_tools_isolate_host_access(tmp_path, fake_model, monkeypatch, 
     shell = (
         f"test ! -e {shlex.quote(str(host_only))} && "
         'test -z "${CRUCIBLE_TEST_HOST_SECRET:-}" && '
-        """python -c 'import socket; assert {n for _, n in socket.if_nameindex()} == {"lo"}' && """
         f"ln -s {shlex.quote(str(host_only))} /workspace/escape && echo isolated"
     )
     replies = [
@@ -105,10 +105,23 @@ def test_pi_docker_tools_isolate_host_access(tmp_path, fake_model, monkeypatch, 
         {"tool": "write", "args": {"path": "answer.txt", "content": "in workspace"}},
         {"text": "Finished."},
     ]
+    network_modes = []
+
     def scripted_step(body):
         if not body.get("tools"):
             return {"text": "Ready."}
         done = sum(message.get("role") == "tool" for message in body["messages"])
+        if done == 0 and not network_modes:
+            # Inspect the live container from the host. Docker Desktop can expose
+            # extra interfaces even when the container uses network mode "none".
+            (command,) = (tmp_path / "runs").rglob("command.sh")
+            name = re.search(r"crucible-pi-[0-9a-f-]{36}", command.read_text())
+            if name:
+                mode = subprocess.run(
+                    ["docker", "inspect", "--format", "{{.HostConfig.NetworkMode}}", name.group()],
+                    capture_output=True, text=True, timeout=10,
+                )
+                network_modes.append(mode.stdout.strip() if mode.returncode == 0 else mode.stderr.strip())
         return replies[min(done, len(replies) - 1)]
 
     monkeypatch.setattr(fake_openai, "_next_step", scripted_step)
@@ -116,16 +129,17 @@ def test_pi_docker_tools_isolate_host_access(tmp_path, fake_model, monkeypatch, 
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (run_dir,) = (tmp_path / "runs" / "ollama_fake-model" / "morning-brief-spanish").iterdir()
     meta = json.loads((run_dir / "meta.json").read_text())
-    assert meta["outcome"]["workspace_policy_failure"] is True
     assert meta["outcome"]["invalid"] is None
     assert meta["local"]["tools"]["workspace"] == "docker-offline"
     assert (run_dir / "workspace" / "answer.txt").read_text() == "in workspace"
     assert not (run_dir / "workspace" / "escape").is_symlink()
     events = json.loads((run_dir / "session.json").read_text())
     results = {e["name"]: e["result"] for e in events if e["type"] == "toolCallResult"}
+    assert network_modes == ["none"]
     assert "Saint Paul" in results["get_weather"]
     assert results["bash"].strip() == "isolated"
     assert "outside /workspace" in results["read"]
+    assert meta["outcome"].get("workspace_policy_failure") is True
     tools = [r["tools"] for r in fake_model.requests if "messages" in r]
     expected = {"bash", "read", "write", "get_weather", "get_emails", "get_calendar_events", "get_news"}
     assert tools and all({t["function"]["name"] for t in offered} == expected for offered in tools)
