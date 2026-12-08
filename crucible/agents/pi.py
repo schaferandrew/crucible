@@ -28,6 +28,7 @@ from crucible import environment, providers
 from crucible.agents import pi_sandbox
 from crucible.agents.base import TASK_INSTRUCTION, Agent, Launch, RunContext, mcp_server_commands
 from crucible.session import write_normalized
+from crucible.taxonomy import DOCKER_OFFLINE
 
 EXTENSION = Path(__file__).resolve().parent / "pi_extension.ts"
 SESSION_DIRNAME = "pi-sessions"
@@ -166,7 +167,7 @@ class PiAgent(Agent):
     reasoning_levels = ("default", "off", "low", "medium", "high")  # passed as --thinking
 
     def validate(self, model: str | None, prompt_def: dict) -> str | None:
-        if pi_sandbox.requested() and (prompt_def.get("repo") or prompt_def.get("grader")):
+        if prompt_def.get("workspace_isolation") == DOCKER_OFFLINE and (prompt_def.get("repo") or prompt_def.get("grader")):
             return "Pi's Docker workspace sandbox supports mock MCP tasks without a repo or executable grader."
         if model and model.startswith("unsloth/") and not os.environ.get("UNSLOTH_API_KEY"):
             return "UNSLOTH_API_KEY required for Unsloth models"
@@ -175,7 +176,7 @@ class PiAgent(Agent):
         return None
 
     def run(self, ctx: RunContext) -> dict:
-        if not pi_sandbox.requested():
+        if ctx.workspace_isolation != DOCKER_OFFLINE:
             return super().run(ctx)
         try:
             with pi_sandbox.workspace_container(ctx) as container:

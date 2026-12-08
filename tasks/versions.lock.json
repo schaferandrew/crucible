@@ -21,22 +21,22 @@
     "rubric_hash": "a89eea7caac68e18"
   },
   "calendar-free-at-330": {
-    "version": 2,
-    "content_hash": "6d145f996bd1436b",
+    "version": 3,
+    "content_hash": "90a951554f4b5a63",
     "prompt_hash": "befffc248f09c86a",
     "rubric_version": 2,
     "rubric_hash": "d2ed1dccfdb0032f"
   },
   "calendar-hour-with-jamie": {
-    "version": 2,
-    "content_hash": "6bab741addfb16f9",
+    "version": 3,
+    "content_hash": "b5fff65c17d03c71",
     "prompt_hash": "d3359b2437bcd208",
     "rubric_version": 2,
     "rubric_hash": "84fe475354719203"
   },
   "calendar-team-of-16": {
-    "version": 2,
-    "content_hash": "b3eb371da517cb6a",
+    "version": 3,
+    "content_hash": "05574b01867bba5f",
     "prompt_hash": "7fab073a33646753",
     "rubric_version": 2,
     "rubric_hash": "28b2d02d8b0aedf0"
@@ -238,15 +238,15 @@
     "rubric_hash": "3d4574ec849d78cd"
   },
   "morning-brief-priorities": {
-    "version": 3,
-    "content_hash": "5adc9d482d290291",
+    "version": 4,
+    "content_hash": "a11ad73f87f22247",
     "prompt_hash": "c26668c1183aa7e3",
     "rubric_version": 3,
     "rubric_hash": "6ebad5dfa2fc77b6"
   },
   "morning-brief-spanish": {
-    "version": 2,
-    "content_hash": "a6695597fb3c2428",
+    "version": 3,
+    "content_hash": "4c08ae51013e51b7",
     "prompt_hash": "423e533a5496c8dc",
     "rubric_version": 3,
     "rubric_hash": "01912ad7b66e347c"
@@ -406,8 +406,8 @@
     "rubric_hash": "78a82e60de366899"
   },
   "travel-planning-agent": {
-    "version": 1,
-    "content_hash": "0b0723ef8c5ce93f",
+    "version": 2,
+    "content_hash": "2b8137b7652ba236",
     "prompt_hash": "195a7d7a70fcbbfe",
     "rubric_version": 1,
     "rubric_hash": "9d8e0c84768c23b5"

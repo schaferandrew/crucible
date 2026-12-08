@@ -29,6 +29,7 @@ MODE_BLURBS = {
 # Which harnesses may run each mode: chat is always a plain API call, so harness quirks never
 # leak into a chat score
 MODE_HARNESSES = {"chat": ("direct",), "agentic": ("opencode", "pi")}
+DOCKER_OFFLINE = "docker-offline"
 
 TAXONOMY_PATH = TASKS_DIR / "taxonomy.yaml"
 TAXONOMY = yaml.safe_load(TAXONOMY_PATH.read_text(encoding="utf-8"))
@@ -61,6 +62,9 @@ def validate_area(prompt_def: dict) -> None:
         raise ValueError(f"{prompt_def.get('id')}: area '{area}' isn't a {mode} area "
                          f"(expected one of {list(AREAS[mode])}; see tasks/taxonomy.yaml)")
     validate_id(prompt_def.get("id") or "")
+    isolation = prompt_def.get("workspace_isolation")
+    if isolation is not None and (mode != "agentic" or isolation != DOCKER_OFFLINE):
+        raise ValueError(f"{prompt_def.get('id')}: workspace_isolation must be docker-offline on an agentic task")
 
 
 # A task's ID is a kebab-case slug that says what the task is (react-lead-form). It never encodes

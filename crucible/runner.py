@@ -33,7 +33,7 @@ from crucible.cost import BilledCost
 from crucible.metrics import extract_metrics
 from crucible.models import resolve_model
 from crucible import plan as planner
-from crucible.taxonomy import (MODE_LABELS, harness_problem, validate_area, validate_category,
+from crucible.taxonomy import (DOCKER_OFFLINE, MODE_LABELS, harness_problem, validate_area, validate_category,
                                validate_status, validate_tier)
 
 
@@ -62,6 +62,7 @@ def _build_context(agent: Agent, task_id: str, prompt_def: dict, model: str | No
         task_id=task_id, run_path=run.run_path, run_dir=run.path, prompt_file=prompt_file,
         model=model, watch=watch, timeout=timeout, title=run.title, workspace=work_dir,
         mcp_servers=list(prompt_def.get("mcp_servers") or []),
+        workspace_isolation=prompt_def.get("workspace_isolation"),
         fixtures=workspace.fixture_names(prompt_def), images=workspace.image_names(prompt_def), reasoning=reasoning, run_uuid=run.run_uuid,
     )
 
@@ -185,6 +186,8 @@ def run_single(task_id: str, model: str | None, watch: bool, timeout: int,
     validate_area(prompt_def)
     if prompt_def["status"] == "retired":
         raise RunRefused("this test is retired")
+    if prompt_def.get("workspace_isolation") == DOCKER_OFFLINE and (agent_name != "pi" or watch):
+        raise RunRefused("this task requires headless Pi with offline Docker tools")
     mismatch = harness_problem(prompt_def, agent_name)
     if mismatch:
         raise RunRefused(mismatch)
@@ -424,7 +427,7 @@ def main() -> None:
     parser.add_argument("--provider", "-p", help="Model provider (ollama, openrouter, lmstudio, unsloth)")
     parser.add_argument("--model", "-m", help="Model name (e.g. qwen3.5:9b-mlx) or provider/model")
     parser.add_argument("--agent", choices=list(AGENTS),
-                        help="Harness for agentic tests (default: opencode); chat tests always use direct")
+                        help="Harness for agentic tests without a task-pinned harness (default: opencode)")
     parser.add_argument("--watch", action="store_true", help="Open the agent TUI with the prompt pre-loaded")
     parser.add_argument("--timeout", type=int, help="Seconds per test (default by tier: spark 300, temper 900, forge 1200; "
                                                      "never more than 1200 unless --allow-long)")

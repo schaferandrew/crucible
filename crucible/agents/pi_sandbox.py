@@ -23,10 +23,6 @@ class SandboxCleanupError(SandboxError):
     """The agent workspace is unsafe to read on the host."""
 
 
-def requested() -> bool:
-    return os.environ.get("CRUCIBLE_PI_SANDBOX") == "1"
-
-
 def problem(ctx: RunContext) -> str | None:
     if ctx.watch:
         return "Pi's Docker workspace sandbox supports headless runs only."
@@ -34,7 +30,7 @@ def problem(ctx: RunContext) -> str | None:
             or available_mcp_servers(ctx.mcp_servers) != ctx.mcp_servers):
         return "Pi's Docker workspace sandbox requires available mock-only MCP servers."
     if not shutil.which("docker"):
-        return "Docker is required for CRUCIBLE_PI_SANDBOX=1."
+        return "This task requires an offline Docker workspace."
     if os.getuid() == 0:
         return "Pi's Docker workspace sandbox must be launched from a non-root account."
     if not ctx.workspace or not ctx.run_uuid:
