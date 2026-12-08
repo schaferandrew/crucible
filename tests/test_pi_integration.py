@@ -41,14 +41,14 @@ def _run_crucible(tmp_path, server, *args, timeout=120):
         "CRUCIBLE_WORKSPACES": str(tmp_path / "workspaces"),
     }
     return subprocess.run(
-        [sys.executable, "-m", "crucible.cli", "run", *args, "--agent", "pi",
+        [sys.executable, "-m", "crucible.cli", "run", *args,
          "--model", "ollama/fake-model", "--timeout", str(timeout), "--output", str(tmp_path / "runs")],
         cwd=REPO_ROOT, env=env, capture_output=True, text=True, encoding="utf-8",
         stdin=subprocess.DEVNULL, timeout=180,
     )
 
 
-def test_e4_with_mock_mcp(tmp_path, fake_model):
+def test_e4_with_mock_mcp(tmp_path, fake_model, docker_sandbox):
     proc = _run_crucible(tmp_path, fake_model, "morning-brief-spanish")
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
@@ -83,10 +83,9 @@ def test_e4_with_mock_mcp(tmp_path, fake_model):
 
 
 @pytest.fixture
-def docker_sandbox(monkeypatch):
+def docker_sandbox():
     if os.environ.get("CRUCIBLE_TEST_DOCKER") != "1":
         pytest.skip("set CRUCIBLE_TEST_DOCKER=1 to exercise the real Docker daemon")
-    monkeypatch.setenv("CRUCIBLE_PI_SANDBOX", "1")
 
 
 def test_pi_docker_tools_isolate_host_access(tmp_path, fake_model, monkeypatch, docker_sandbox):

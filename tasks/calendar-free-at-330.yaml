@@ -3,12 +3,13 @@ name: "Am I free at 3:30?"
 aliases:
 - TASK-4
 needs_tools: true
+workspace_isolation: docker-offline
 mcp_servers:
   - mock-calendar:spark
 category: everyday
 area: everyday
 tier: spark
-version: 2
+version: 3
 rubric_version: 2
 status: active
 auto_grade: true

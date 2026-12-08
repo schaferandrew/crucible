@@ -3,12 +3,13 @@ name: Morning brief with Spanish practice
 aliases:
 - TASK-2
 needs_tools: true
+workspace_isolation: docker-offline
 mcp_servers:
   - mock-data
 category: everyday
 area: everyday
 tier: spark
-version: 2
+version: 3
 rubric_version: 3
 status: active
 auto_grade: true

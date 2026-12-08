@@ -212,11 +212,13 @@ For host-run agents, crucible scans the transcript for paths inside this checkou
 recorded in `outcome.leaks` and excludes the run. To mark a run invalid after the fact
 (for example, a stale server), `crucible status <run> --invalid REASON` appends a status record.
 
-For headless Pi tasks that use only built-in mock MCP servers and have no repository or executable
-grader, opt into Docker isolation:
+An agentic task can require offline Docker tools by declaring `workspace_isolation: docker-offline`
+in its task YAML. Crucible automatically selects headless Pi for those tasks, including in mixed
+batches. Docker and Pi must be available. This policy currently supports tasks that use only
+built-in mock MCP servers and have no repository or executable grader.
 
 ```sh
-CRUCIBLE_PI_SANDBOX=1 uv run crucible run calendar-free-at-330 --agent pi --model unsloth/unsloth/flint-v1.1-GGUF
+uv run crucible run calendar-free-at-330 --model unsloth/unsloth/flint-v1.1-GGUF
 ```
 
 Pi and the declared mock MCP processes run on the host so Pi can contact the configured model.

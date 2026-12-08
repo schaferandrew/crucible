@@ -11,6 +11,13 @@ from crucible.agents.base import available_mcp_servers
 from crucible.mcp_servers import web_server
 
 
+@pytest.mark.parametrize("agent,watch", [("opencode", False), ("pi", True)])
+def test_task_workspace_policy_refuses_unsandboxed_harness(tmp_path, agent, watch):
+    with pytest.raises(runner.RunRefused, match="requires headless Pi with offline Docker tools"):
+        runner.run_single("calendar-free-at-330", None, watch, 60, tmp_path, agent)
+    assert list(tmp_path.iterdir()) == []
+
+
 def _ctx(tmp_path, **overrides):
     workspace = tmp_path / "workspace"
     workspace.mkdir(exist_ok=True)
